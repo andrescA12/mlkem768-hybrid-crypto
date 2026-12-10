@@ -1,11 +1,11 @@
-"""Command-line interface for ``mlkem768-hybrid-crypto`` (entrypoint: ``pqc-hybrid``).
+"""Interfaz de línea de comandos para ``mlkem768-hybrid-crypto`` (comando: ``pqc-hybrid``).
 
-Subcommands:
-    - ``keygen``: Generate a hybrid X25519 + ML-KEM-768 keypair.
-    - ``encrypt``: Encrypt a file into a versioned ``PQCH`` v1 binary envelope.
-    - ``decrypt``: Authenticate and decrypt a ``PQCH`` v1 binary envelope.
-    - ``inspect``: Display envelope header metadata without requiring a private key.
-    - ``benchmark``: Run real cryptographic micro-benchmarks on this host.
+Subcomandos disponibles:
+    - ``keygen``: Genera un par de claves híbridas X25519 + ML-KEM-768.
+    - ``encrypt``: Cifra un archivo en un sobre binario versionado ``PQCH`` v1.
+    - ``decrypt``: Verifica autenticidad y descifra un sobre binario ``PQCH`` v1.
+    - ``inspect``: Muestra los metadatos del encabezado sin necesitar la clave privada.
+    - ``benchmark``: Ejecuta micro-benchmarks criptográficos reales en este equipo.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from pqc_hybrid import __version__
 from pqc_hybrid.envelope import (
     FIXED_OVERHEAD_BYTES,
+    decrypt_bytes,
     decrypt_file,
     encrypt_bytes,
     encrypt_file,
@@ -48,8 +49,8 @@ from pqc_hybrid.kem import (
 
 
 def _time_operation(fn: Callable[[], Any], iterations: int) -> dict[str, float]:
-    """Measure latency statistics (ms) and throughput (ops/s) for a real crypto call."""
-    # Warm-up call
+    """Mide estadísticas de latencia (ms) y rendimiento (ops/s) de una operación real."""
+    # Ejecución de calentamiento (warm-up)
     fn()
     samples_ms: list[float] = []
     for _ in range(iterations):
@@ -81,8 +82,8 @@ def _cmd_keygen(args: argparse.Namespace) -> int:
         for existing in (pub_path, priv_path):
             if existing.exists():
                 raise FileExistsError(
-                    f"Refusing to overwrite existing key file: {existing} "
-                    "(use --force to overwrite)."
+                    f"No se sobrescribirá el archivo de clave existente: {existing} "
+                    "(usa --force para sobrescribir)."
                 )
 
     backend = get_default_backend()
@@ -110,13 +111,13 @@ def _cmd_keygen(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        print("Generated hybrid X25519 + ML-KEM-768 keypair")
-        print(f"  Backend:      {backend.description}")
-        print(f"  Suite:        {HYBRID_SUITE_NAME}")
-        print(f"  Key ID:       {kp.public_key.key_id_hex}")
-        print(f"  Fingerprint:  {kp.public_key.fingerprint}")
-        print(f"  Public key:   {pub_path}")
-        print(f"  Private key:  {priv_path}")
+        print("Par de claves híbridas X25519 + ML-KEM-768 generado correctamente")
+        print(f"  Backend:        {backend.description}")
+        print(f"  Suite:          {HYBRID_SUITE_NAME}")
+        print(f"  Key ID:         {kp.public_key.key_id_hex}")
+        print(f"  Huella SHA-256: {kp.public_key.fingerprint}")
+        print(f"  Clave pública:  {pub_path}")
+        print(f"  Clave privada:  {priv_path}")
     return 0
 
 
@@ -133,12 +134,12 @@ def _cmd_encrypt(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        print(f"Encrypted {args.input_path} -> {args.output_path}")
-        print(f"  Suite:        {header.suite_name}")
-        print(f"  Key ID:       {header.key_id_hex}")
-        print(f"  Plaintext:    {header.ciphertext_size:,} bytes")
-        print(f"  Overhead:     {header.overhead_bytes:,} bytes (header + 16 B GCM tag)")
-        print(f"  Total size:   {header.total_size:,} bytes")
+        print(f"Archivo cifrado: {args.input_path} -> {args.output_path}")
+        print(f"  Suite:          {header.suite_name}")
+        print(f"  Key ID:         {header.key_id_hex}")
+        print(f"  Texto plano:    {header.ciphertext_size:,} bytes")
+        print(f"  Overhead:       {header.overhead_bytes:,} bytes (encabezado + 16 B tag GCM)")
+        print(f"  Tamaño total:   {header.total_size:,} bytes")
     return 0
 
 
@@ -162,9 +163,9 @@ def _cmd_decrypt(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        print(f"Decrypted and authenticated {args.input_path} -> {args.output_path}")
-        print(f"  Key ID:       {priv_key.key_id_hex}")
-        print(f"  Plaintext:    {plaintext_len:,} bytes")
+        print(f"Archivo verificado y descifrado: {args.input_path} -> {args.output_path}")
+        print(f"  Key ID:         {priv_key.key_id_hex}")
+        print(f"  Texto plano:    {plaintext_len:,} bytes")
     return 0
 
 
@@ -176,27 +177,27 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(summary, indent=2))
     else:
-        print(f"Envelope Inspection: {args.input_path}")
-        print(f"  Magic / Ver:  {summary['magic']} v{summary['version']}")
-        print(f"  Suite:        {summary['suite']} (id={summary['suite_id']})")
-        print(f"  Key ID:       {summary['key_id']}")
-        print(f"  X25519 eph:   {summary['x25519_ephemeral_pk_bytes']} bytes")
-        print(f"  ML-KEM-768:   {summary['mlkem768_ciphertext_bytes']} bytes")
-        print(f"  Nonce:        {summary['nonce_hex']} ({summary['nonce_bytes']} bytes)")
-        print(f"  AAD:          {summary['aad_bytes']} bytes", end="")
+        print(f"Inspección de sobre: {args.input_path}")
+        print(f"  Firma / Ver:    {summary['magic']} v{summary['version']}")
+        print(f"  Suite:          {summary['suite']} (id={summary['suite_id']})")
+        print(f"  Key ID:         {summary['key_id']}")
+        print(f"  X25519 efímera: {summary['x25519_ephemeral_pk_bytes']} bytes")
+        print(f"  ML-KEM-768 ct:  {summary['mlkem768_ciphertext_bytes']} bytes")
+        print(f"  Nonce:          {summary['nonce_hex']} ({summary['nonce_bytes']} bytes)")
+        print(f"  AAD:            {summary['aad_bytes']} bytes", end="")
         if summary["aad_utf8_preview"]:
             print(f" ({summary['aad_utf8_preview']!r})")
         else:
             print()
         print(
-            f"  Payload:      {summary['plaintext_bytes']:,} bytes "
-            f"(+ {summary['aead_tag_bytes']} B GCM tag)"
+            f"  Carga útil:     {summary['plaintext_bytes']:,} bytes "
+            f"(+ {summary['aead_tag_bytes']} B tag GCM)"
         )
         print(
-            f"  Overhead:     {summary['overhead_bytes']:,} bytes "
-            f"(fixed baseline: {FIXED_OVERHEAD_BYTES} B)"
+            f"  Overhead:       {summary['overhead_bytes']:,} bytes "
+            f"(base fija: {FIXED_OVERHEAD_BYTES} B)"
         )
-        print(f"  Total size:   {summary['total_bytes']:,} bytes")
+        print(f"  Tamaño total:   {summary['total_bytes']:,} bytes")
     return 0
 
 
@@ -204,13 +205,13 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     iterations = int(args.iterations)
     payload_bytes = int(args.payload_bytes)
     if iterations < 1:
-        raise ValueError("--iterations must be >= 1.")
+        raise ValueError("--iterations debe ser >= 1.")
     if payload_bytes < 0:
-        raise ValueError("--payload-bytes must be >= 0.")
+        raise ValueError("--payload-bytes debe ser >= 0.")
 
     backend = get_default_backend()
 
-    # Pre-generate keys and artifacts for encaps/decaps/decrypt benchmarks
+    # Pre-generación de claves y artefactos para encaps/decaps/decrypt
     x25519_rcpt = X25519PrivateKey.generate()
     x25519_eph_pub = X25519PrivateKey.generate().public_key()
 
@@ -222,8 +223,6 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
 
     payload = os.urandom(payload_bytes)
     envelope = encrypt_bytes(payload, hybrid_kp.public_key, backend=backend)
-
-    from pqc_hybrid.envelope import decrypt_bytes
 
     results: dict[str, Any] = {
         "backend": backend.name,
@@ -240,7 +239,8 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
                 lambda: backend.encapsulate(mlkem_kp.public_key), iterations
             ),
             "mlkem768_decaps": _time_operation(
-                lambda: backend.decapsulate(mlkem_kp.secret_key, mlkem_encap.ciphertext), iterations
+                lambda: backend.decapsulate(mlkem_kp.secret_key, mlkem_encap.ciphertext),
+                iterations,
             ),
             "hybrid_keygen": _time_operation(
                 lambda: generate_hybrid_keypair(backend=backend), iterations
@@ -276,17 +276,17 @@ def _cmd_benchmark(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(results, indent=2))
     else:
-        print(f"Benchmark ({iterations} iterations, payload={payload_bytes:,} B)")
+        print(f"Benchmark ({iterations} iteraciones, carga útil={payload_bytes:,} B)")
         print(f"Backend: {backend.description}\n")
         header_line = (
-            f"{'Operation':<22} {'Mean (ms)':>10} {'Median (ms)':>12} "
-            f"{'P95 (ms)':>10} {'Ops/sec':>12}"
+            f"{'Operación':<22} {'Media (ms)':>10} {'Mediana (ms)':>13} "
+            f"{'P95 (ms)':>10} {'Ops/seg':>12}"
         )
         print(header_line)
         print("-" * len(header_line))
         for op_name, stats in results["benchmarks"].items():
             print(
-                f"{op_name:<22} {stats['mean_ms']:>10.4f} {stats['median_ms']:>12.4f} "
+                f"{op_name:<22} {stats['mean_ms']:>10.4f} {stats['median_ms']:>13.4f} "
                 f"{stats['p95_ms']:>10.4f} {stats['ops_per_sec']:>12.1f}"
             )
     return 0
@@ -296,7 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pqc-hybrid",
         description=(
-            "Post-quantum hybrid envelope encryption toolkit "
+            "Toolkit de cifrado híbrido postcuántico por sobre "
             "(ML-KEM-768 FIPS 203 + X25519 + HKDF-SHA256 + AES-256-GCM)."
         ),
     )
@@ -310,71 +310,83 @@ def build_parser() -> argparse.ArgumentParser:
 
     # keygen
     p_keygen = subparsers.add_parser(
-        "keygen", help="Generate a hybrid X25519 + ML-KEM-768 keypair."
+        "keygen", help="Genera un par de claves híbridas X25519 + ML-KEM-768."
     )
     p_keygen.add_argument(
-        "--out-dir", default=".", help="Output directory for key files (default: .)"
+        "--out-dir",
+        default=".",
+        help="Directorio de salida para los archivos de clave (predeterminado: .)",
     )
     p_keygen.add_argument(
-        "--name", default="recipient", help="Filename prefix (default: recipient)"
+        "--name",
+        default="recipient",
+        help="Prefijo de nombre para las claves (predeterminado: recipient)",
     )
-    p_keygen.add_argument("--force", action="store_true", help="Overwrite existing key files.")
-    p_keygen.add_argument("--json", action="store_true", help="Output JSON.")
+    p_keygen.add_argument(
+        "--force",
+        action="store_true",
+        help="Sobrescribe archivos de clave si ya existen.",
+    )
+    p_keygen.add_argument("--json", action="store_true", help="Emite salida en formato JSON.")
     p_keygen.set_defaults(handler=_cmd_keygen)
 
     # encrypt
-    p_enc = subparsers.add_parser("encrypt", help="Encrypt a file into a PQCH v1 envelope.")
-    p_enc.add_argument("--pub", required=True, help="Path to recipient hybrid public key JSON.")
+    p_enc = subparsers.add_parser("encrypt", help="Cifra un archivo en un sobre PQCH v1.")
+    p_enc.add_argument("--pub", required=True, help="Ruta a la clave pública híbrida JSON.")
     p_enc.add_argument(
-        "--in", dest="input_path", required=True, help="Path to plaintext input file."
+        "--in", dest="input_path", required=True, help="Ruta del archivo de entrada en texto plano."
     )
     p_enc.add_argument(
-        "--out", dest="output_path", required=True, help="Path to output .pqch envelope."
+        "--out", dest="output_path", required=True, help="Ruta de salida para el sobre .pqch."
     )
-    p_enc.add_argument("--aad", default="", help="Optional UTF-8 authenticated metadata (AAD).")
-    p_enc.add_argument("--json", action="store_true", help="Output JSON.")
+    p_enc.add_argument(
+        "--aad", default="", help="Metadatos autenticados opcionales en UTF-8 (AAD)."
+    )
+    p_enc.add_argument("--json", action="store_true", help="Emite salida en formato JSON.")
     p_enc.set_defaults(handler=_cmd_encrypt)
 
     # decrypt
-    p_dec = subparsers.add_parser("decrypt", help="Authenticate and decrypt a PQCH v1 envelope.")
-    p_dec.add_argument("--key", required=True, help="Path to recipient hybrid private key JSON.")
+    p_dec = subparsers.add_parser("decrypt", help="Verifica y descifra un sobre PQCH v1.")
+    p_dec.add_argument("--key", required=True, help="Ruta a la clave privada híbrida JSON.")
     p_dec.add_argument(
-        "--in", dest="input_path", required=True, help="Path to input .pqch envelope."
+        "--in", dest="input_path", required=True, help="Ruta del sobre .pqch de entrada."
     )
     p_dec.add_argument(
-        "--out", dest="output_path", required=True, help="Path to output plaintext file."
+        "--out", dest="output_path", required=True, help="Ruta del archivo descifrado de salida."
     )
     p_dec.add_argument(
         "--expected-aad",
         default=None,
-        help="Optional expected UTF-8 AAD string; fails if envelope AAD differs.",
+        help="Cadena AAD UTF-8 esperada; falla si el AAD del sobre no coincide.",
     )
-    p_dec.add_argument("--json", action="store_true", help="Output JSON.")
+    p_dec.add_argument("--json", action="store_true", help="Emite salida en formato JSON.")
     p_dec.set_defaults(handler=_cmd_decrypt)
 
     # inspect
-    p_ins = subparsers.add_parser("inspect", help="Inspect PQCH envelope header metadata.")
+    p_ins = subparsers.add_parser("inspect", help="Inspecciona el encabezado de un sobre PQCH.")
     p_ins.add_argument(
-        "--in", dest="input_path", required=True, help="Path to .pqch envelope file."
+        "--in", dest="input_path", required=True, help="Ruta del archivo .pqch a inspeccionar."
     )
-    p_ins.add_argument("--json", action="store_true", help="Output JSON.")
+    p_ins.add_argument("--json", action="store_true", help="Emite salida en formato JSON.")
     p_ins.set_defaults(handler=_cmd_inspect)
 
     # benchmark
-    p_bench = subparsers.add_parser("benchmark", help="Run live cryptographic micro-benchmarks.")
+    p_bench = subparsers.add_parser(
+        "benchmark", help="Ejecuta micro-benchmarks criptográficos reales."
+    )
     p_bench.add_argument(
         "--iterations",
         type=int,
         default=200,
-        help="Iterations per operation (default: 200).",
+        help="Número de iteraciones por operación (predeterminado: 200).",
     )
     p_bench.add_argument(
         "--payload-bytes",
         type=int,
         default=4096,
-        help="Payload size in bytes for envelope encryption benchmark (default: 4096).",
+        help="Tamaño de carga útil en bytes para el benchmark de sobre (predeterminado: 4096).",
     )
-    p_bench.add_argument("--json", action="store_true", help="Output JSON.")
+    p_bench.add_argument("--json", action="store_true", help="Emite salida en formato JSON.")
     p_bench.set_defaults(handler=_cmd_benchmark)
 
     return parser

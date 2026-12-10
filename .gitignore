@@ -1,4 +1,4 @@
-# Python bytecode & packaging
+# Bytecode y empaquetado de Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -7,24 +7,24 @@ dist/
 build/
 .eggs/
 
-# Virtual environments
+# Entornos virtuales
 .venv/
 venv/
 ENV/
 
-# Testing, linting & type checking caches
+# Cachés de pruebas, linting y tipado
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
 htmlcov/
 
-# Generated cryptographic keys & encrypted test artifacts (never commit private keys!)
+# Claves generadas y sobres cifrados de prueba (¡nunca subir claves privadas!)
 *.key.json
 *.pqch
 *.enc
 
-# IDE & OS
+# IDE y sistema operativo
 .vscode/
 .idea/
 .DS_Store

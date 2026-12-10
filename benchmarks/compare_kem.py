@@ -1,13 +1,13 @@
-"""Real cryptographic benchmark comparing Classical, Post-Quantum, and Hybrid KEMs.
+"""Benchmark criptográfico real comparando KEMs clásicos, postcuánticos e híbridos.
 
-Compares:
-- Classical X25519 (RFC 7748, 128-bit classical security)
-- Classical RSA-3072 OAEP-SHA256 (128-bit classical security baseline)
-- Post-Quantum ML-KEM-768 (NIST FIPS 203, Category 3 / ~192-bit classical)
-- Hybrid X25519 + ML-KEM-768 + HKDF-SHA256 (this toolkit)
-- Full Hybrid Envelope Encryption (AES-256-GCM) with 1 KiB and 1 MiB payloads
+Compara:
+- X25519 clásico (RFC 7748, seguridad clásica de 128 bits)
+- RSA-3072 OAEP-SHA256 clásico (línea base clásica de 128 bits)
+- ML-KEM-768 postcuántico (NIST FIPS 203, Categoría 3 / ~192 bits clásicos)
+- Híbrido X25519 + ML-KEM-768 + HKDF-SHA256 (este toolkit)
+- Sobre Híbrido completo (AES-256-GCM) con cargas útiles de 1 KiB y 1 MiB
 
-Usage:
+Uso:
     python benchmarks/compare_kem.py
     python benchmarks/compare_kem.py --iterations 300 --rsa-iterations 20
     python benchmarks/compare_kem.py --json
@@ -61,7 +61,7 @@ def measure(
     fn: Callable[[], Any],
     iterations: int,
 ) -> BenchMetric:
-    """Execute ``fn`` with 1 warm-up call and ``iterations`` timed samples."""
+    """Ejecuta ``fn`` con 1 llamada de calentamiento y ``iterations`` mediciones reales."""
     fn()
     samples_ms: list[float] = []
     for _ in range(iterations):
@@ -89,12 +89,12 @@ def measure(
 def run_benchmarks(iterations: int, rsa_iterations: int) -> dict[str, Any]:
     backend = get_default_backend()
 
-    # 1. X25519 setup
+    # 1. Preparación X25519
     x25519_rcpt = X25519PrivateKey.generate()
     x25519_rcpt_pub = x25519_rcpt.public_key()
     x25519_eph_pub = X25519PrivateKey.generate().public_key()
 
-    # 2. RSA-3072 OAEP-SHA256 setup
+    # 2. Preparación RSA-3072 OAEP-SHA256
     rsa_priv = rsa.generate_private_key(public_exponent=65537, key_size=3072)
     rsa_pub = rsa_priv.public_key()
     rsa_pub_der = rsa_pub.public_bytes(
@@ -109,15 +109,15 @@ def run_benchmarks(iterations: int, rsa_iterations: int) -> dict[str, Any]:
     secret_32 = os.urandom(32)
     rsa_ct = rsa_pub.encrypt(secret_32, oaep)
 
-    # 3. ML-KEM-768 setup
+    # 3. Preparación ML-KEM-768
     mlkem_kp = backend.keygen()
     mlkem_encap = backend.encapsulate(mlkem_kp.public_key)
 
-    # 4. Hybrid KEM setup
+    # 4. Preparación KEM híbrido
     hybrid_kp = generate_hybrid_keypair(backend=backend)
     hybrid_encap = hybrid_encapsulate(hybrid_kp.public_key, backend=backend)
 
-    # 5. Hybrid Envelope setup (1 KiB & 1 MiB)
+    # 5. Preparación Sobre Híbrido (1 KiB y 1 MiB)
     payload_1k = os.urandom(1024)
     env_1k = encrypt_bytes(payload_1k, hybrid_kp.public_key, backend=backend)
     payload_1m = os.urandom(1024 * 1024)
@@ -128,7 +128,7 @@ def run_benchmarks(iterations: int, rsa_iterations: int) -> dict[str, Any]:
         measure("X25519", "KeyGen", X25519PrivateKey.generate, iterations),
         measure(
             "X25519",
-            "Encaps (Ephemeral+ECDH)",
+            "Encaps (Efímera+ECDH)",
             lambda: X25519PrivateKey.generate().exchange(x25519_rcpt_pub),
             iterations,
         ),
@@ -147,13 +147,13 @@ def run_benchmarks(iterations: int, rsa_iterations: int) -> dict[str, Any]:
         ),
         measure(
             "RSA-3072 (OAEP)",
-            "Encaps (Encrypt 32 B)",
+            "Encaps (Cifrar 32 B)",
             lambda: rsa_pub.encrypt(secret_32, oaep),
             rsa_iterations,
         ),
         measure(
             "RSA-3072 (OAEP)",
-            "Decaps (Decrypt 32 B)",
+            "Decaps (Descifrar 32 B)",
             lambda: rsa_priv.decrypt(rsa_ct, oaep),
             rsa_iterations,
         ),
@@ -171,21 +171,21 @@ def run_benchmarks(iterations: int, rsa_iterations: int) -> dict[str, Any]:
             lambda: backend.decapsulate(mlkem_kp.secret_key, mlkem_encap.ciphertext),
             iterations,
         ),
-        # Hybrid KEM
+        # KEM Híbrido
         measure(
-            "Hybrid (X25519+ML-KEM-768)",
+            "Híbrido (X25519+ML-KEM-768)",
             "KeyGen",
             lambda: generate_hybrid_keypair(backend=backend),
             iterations,
         ),
         measure(
-            "Hybrid (X25519+ML-KEM-768)",
+            "Híbrido (X25519+ML-KEM-768)",
             "Encaps",
             lambda: hybrid_encapsulate(hybrid_kp.public_key, backend=backend),
             iterations,
         ),
         measure(
-            "Hybrid (X25519+ML-KEM-768)",
+            "Híbrido (X25519+ML-KEM-768)",
             "Decaps",
             lambda: hybrid_decapsulate(
                 hybrid_kp.private_key,
@@ -195,27 +195,27 @@ def run_benchmarks(iterations: int, rsa_iterations: int) -> dict[str, Any]:
             ),
             iterations,
         ),
-        # Full Hybrid Envelope
+        # Sobre Híbrido completo
         measure(
-            "Hybrid Envelope (1 KiB)",
+            "Sobre Híbrido (1 KiB)",
             "Encrypt",
             lambda: encrypt_bytes(payload_1k, hybrid_kp.public_key, backend=backend),
             iterations,
         ),
         measure(
-            "Hybrid Envelope (1 KiB)",
+            "Sobre Híbrido (1 KiB)",
             "Decrypt",
             lambda: decrypt_bytes(env_1k, hybrid_kp.private_key, backend=backend),
             iterations,
         ),
         measure(
-            "Hybrid Envelope (1 MiB)",
+            "Sobre Híbrido (1 MiB)",
             "Encrypt",
             lambda: encrypt_bytes(payload_1m, hybrid_kp.public_key, backend=backend),
             max(10, iterations // 10),
         ),
         measure(
-            "Hybrid Envelope (1 MiB)",
+            "Sobre Híbrido (1 MiB)",
             "Decrypt",
             lambda: decrypt_bytes(env_1m, hybrid_kp.private_key, backend=backend),
             max(10, iterations // 10),
@@ -245,14 +245,14 @@ def run_benchmarks(iterations: int, rsa_iterations: int) -> dict[str, Any]:
             "quantum_resistant": True,
         },
         {
-            "scheme": "Hybrid KEM (X25519+ML-KEM-768)",
+            "scheme": "Híbrido KEM (X25519+ML-KEM-768)",
             "public_key_bytes": X25519_KEY_BYTES + MLKEM768_PUBLIC_KEY_BYTES,
             "ciphertext_or_overhead_bytes": X25519_KEY_BYTES + MLKEM768_CIPHERTEXT_BYTES,
             "shared_secret_bytes": 32,
             "quantum_resistant": True,
         },
         {
-            "scheme": "Hybrid Envelope (PQCH v1, AAD=0)",
+            "scheme": "Sobre Híbrido (PQCH v1, AAD=0)",
             "public_key_bytes": X25519_KEY_BYTES + MLKEM768_PUBLIC_KEY_BYTES,
             "ciphertext_or_overhead_bytes": FIXED_OVERHEAD_BYTES,
             "shared_secret_bytes": 32,
@@ -276,11 +276,11 @@ def run_benchmarks(iterations: int, rsa_iterations: int) -> dict[str, Any]:
 def format_markdown(report: dict[str, Any]) -> str:
     env = report["environment"]
     lines = [
-        f"### Benchmark Environment: Python {env['python']} | {env['backend_description']}",
+        f"### Entorno del Benchmark: Python {env['python']} | {env['backend_description']}",
         "",
         (
-            "| Scheme | Operation | Iterations | Mean (ms) | "
-            "Median (ms) | P95 (ms) | Throughput (ops/s) |"
+            "| Esquema | Operación | Iteraciones | Media (ms) | "
+            "Mediana (ms) | P95 (ms) | Operaciones/seg |"
         ),
         "| :--- | :--- | ---: | ---: | ---: | ---: | ---: |",
     ]
@@ -294,14 +294,14 @@ def format_markdown(report: dict[str, Any]) -> str:
         [
             "",
             (
-                "| Scheme | Public Key (B) | Ciphertext / Overhead (B) | "
-                "Shared Secret (B) | Quantum-Resistant |"
+                "| Esquema | Clave Pública (B) | Ciphertext / Overhead (B) | "
+                "Secreto Compartido (B) | Resistente a Cuántica |"
             ),
             "| :--- | ---: | ---: | ---: | :---: |",
         ]
     )
     for w in report["wire_sizes"]:
-        qr = "Yes" if w["quantum_resistant"] else "No"
+        qr = "Sí" if w["quantum_resistant"] else "No"
         lines.append(
             f"| {w['scheme']} | {w['public_key_bytes']:,} | "
             f"{w['ciphertext_or_overhead_bytes']:,} | {w['shared_secret_bytes']} | {qr} |"
@@ -311,18 +311,18 @@ def format_markdown(report: dict[str, Any]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Benchmark classical, ML-KEM-768, and hybrid KEMs."
+        description="Compara rendimiento real de KEMs clásicos, ML-KEM-768 e híbridos."
     )
     parser.add_argument(
-        "--iterations", type=int, default=300, help="Iterations for fast primitives."
+        "--iterations", type=int, default=300, help="Iteraciones para primitivas rápidas."
     )
     parser.add_argument(
         "--rsa-iterations",
         type=int,
         default=30,
-        help="Iterations for RSA-3072 encrypt/decrypt.",
+        help="Iteraciones para cifrado/descifrado RSA-3072.",
     )
-    parser.add_argument("--json", action="store_true", help="Emit JSON instead of Markdown.")
+    parser.add_argument("--json", action="store_true", help="Emite JSON en lugar de Markdown.")
     args = parser.parse_args(argv)
 
     report = run_benchmarks(iterations=args.iterations, rsa_iterations=args.rsa_iterations)

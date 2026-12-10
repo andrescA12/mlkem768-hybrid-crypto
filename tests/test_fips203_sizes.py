@@ -1,6 +1,6 @@
-"""Tests verifying exact NIST FIPS 203 Table 2 sizes and input boundary validation.
+"""Pruebas que validan tamaños exactos de NIST FIPS 203 (Tabla 2) y límites de entrada.
 
-All tests execute real ML-KEM-768 and X25519 cryptographic primitives (no mocks).
+Todas las pruebas ejecutan primitivas reales de ML-KEM-768 y X25519 (sin mocks).
 """
 
 from __future__ import annotations
@@ -40,11 +40,11 @@ from pqc_hybrid.kem import (
 
 
 def test_fips203_mlkem768_exact_parameter_sizes() -> None:
-    """Verify ML-KEM-768 encapsulation key, ciphertext, secret key, and shared secret sizes."""
+    """Verifica tamaños oficiales de ek, ciphertext, clave privada y secreto compartido."""
     backend = get_default_backend()
     kp = keygen(backend=backend)
 
-    # NIST FIPS 203 Table 2: ML-KEM-768
+    # NIST FIPS 203 Tabla 2: ML-KEM-768
     assert len(kp.public_key) == MLKEM768_PUBLIC_KEY_BYTES == 1184
 
     if backend.secret_key_format is SecretKeyFormat.SEED:
@@ -62,10 +62,10 @@ def test_fips203_mlkem768_exact_parameter_sizes() -> None:
 
 
 def test_cryptography_seed_deterministic_public_key_expansion() -> None:
-    """Verify FIPS 203 64-byte seed deterministically reproduces the exact 1,184-byte ek."""
+    """Verifica que la semilla FIPS 203 de 64 B reproduce de forma determinista ek (1,184 B)."""
     backend = get_default_backend()
     if not isinstance(backend, CryptographyMLKEM768Backend):
-        pytest.skip("Seed expansion check applies to the native cryptography backend.")
+        pytest.skip("La prueba de expansión de semilla aplica al backend nativo cryptography.")
 
     kp = backend.keygen()
     rebuilt_pub = backend.public_key_from_seed(kp.secret_key)
@@ -74,7 +74,7 @@ def test_cryptography_seed_deterministic_public_key_expansion() -> None:
 
 
 def test_hybrid_and_envelope_exact_wire_sizes() -> None:
-    """Verify hybrid key sizes and exact PQCH v1 envelope overhead."""
+    """Verifica tamaños de claves híbridas y overhead exacto del sobre PQCH v1."""
     kp = generate_hybrid_keypair()
     assert len(kp.public_key.x25519_public_key) == X25519_KEY_BYTES == 32
     assert len(kp.public_key.mlkem768_public_key) == 1184
@@ -85,7 +85,7 @@ def test_hybrid_and_envelope_exact_wire_sizes() -> None:
     assert len(encap.mlkem768_ciphertext) == 1088
     assert len(encap.shared_secret) == HYBRID_SHARED_SECRET_BYTES == 32
 
-    # Envelope with empty plaintext and empty AAD has exact fixed overhead = 1,169 B
+    # Un sobre con texto plano y AAD vacíos tiene overhead fijo exacto = 1,169 B
     empty_env = encrypt_bytes(b"", kp.public_key)
     assert len(empty_env) == FIXED_OVERHEAD_BYTES == 1169
     header = inspect_envelope(empty_env)
@@ -94,9 +94,9 @@ def test_hybrid_and_envelope_exact_wire_sizes() -> None:
     assert len(header.nonce) == AES_GCM_NONCE_BYTES == 12
     assert header.ciphertext_size == 0
 
-    # Envelope with payload + AAD grows linearly by len(payload) + len(aad)
-    payload = b"post-quantum-ready"
-    aad = b"tenant=acme;doc=42"
+    # Con carga útil y AAD, el tamaño crece linealmente en len(payload) + len(aad)
+    payload = b"listo-para-era-postcuantica"
+    aad = b"cliente=acme;doc=42"
     env = encrypt_bytes(payload, kp.public_key, aad=aad)
     assert len(env) == FIXED_OVERHEAD_BYTES + len(payload) + len(aad)
 

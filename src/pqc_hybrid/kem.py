@@ -1,11 +1,11 @@
-"""ML-KEM-768 (NIST FIPS 203) backend abstraction.
+"""Abstracción de backends para ML-KEM-768 (NIST FIPS 203).
 
-Provides a unified, strictly typed interface for KeyGen, Encaps, and Decaps over
-real post-quantum cryptographic backends with automatic priority resolution:
+Ofrece una interfaz unificada y con tipado estricto para KeyGen, Encaps y Decaps
+sobre backends criptográficos reales con selección automática por prioridad:
 
-1. ``cryptography`` (OpenSSL 3.5+/4.x native ML-KEM-768 — production-grade, constant-time)
-2. ``liboqs`` (``liboqs-python`` C implementation — production/reference)
-3. ``kyber-py`` (pure-Python FIPS 203 reference — educational fallback only)
+1. ``cryptography`` (soporte nativo OpenSSL 3.5+/4.x — apto para producción, tiempo constante)
+2. ``liboqs`` (``liboqs-python`` en C — producción / referencia)
+3. ``kyber-py`` (implementación de referencia en Python puro — solo uso educativo)
 """
 
 from __future__ import annotations
@@ -16,17 +16,17 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
 
-# NIST FIPS 203 Table 2 — ML-KEM-768 (NIST Security Category 3)
+# Tabla 2 de NIST FIPS 203 — ML-KEM-768 (Categoría de seguridad 3)
 MLKEM768_ALGORITHM: str = "ML-KEM-768"
-MLKEM768_PUBLIC_KEY_BYTES: int = 1184  # Encapsulation key (ek)
-MLKEM768_CIPHERTEXT_BYTES: int = 1088  # Ciphertext (c)
-MLKEM768_SHARED_SECRET_BYTES: int = 32  # Shared secret (K)
-MLKEM768_SEED_BYTES: int = 64  # FIPS 203 seed (d || z)
-MLKEM768_EXPANDED_SECRET_KEY_BYTES: int = 2400  # Expanded decapsulation key (dk)
+MLKEM768_PUBLIC_KEY_BYTES: int = 1184  # Clave de encapsulación (ek)
+MLKEM768_CIPHERTEXT_BYTES: int = 1088  # Texto cifrado (c)
+MLKEM768_SHARED_SECRET_BYTES: int = 32  # Secreto compartido (K)
+MLKEM768_SEED_BYTES: int = 64  # Semilla FIPS 203 (d || z)
+MLKEM768_EXPANDED_SECRET_KEY_BYTES: int = 2400  # Clave de desencapsulación expandida (dk)
 
 
 class SecretKeyFormat(StrEnum):
-    """Supported FIPS 203 ML-KEM-768 private key encodings."""
+    """Formatos soportados para la clave privada ML-KEM-768 (FIPS 203)."""
 
     SEED = "seed"
     EXPANDED = "expanded"
@@ -36,24 +36,24 @@ BackendName = Literal["cryptography", "liboqs", "kyber-py"]
 
 
 class PQCError(Exception):
-    """Base exception for all pqc_hybrid cryptographic errors."""
+    """Excepción base para todos los errores criptográficos de pqc_hybrid."""
 
 
 class BackendUnavailableError(PQCError):
-    """Raised when no compatible ML-KEM-768 backend is available."""
+    """Se lanza cuando no hay ningún backend compatible con ML-KEM-768 disponible."""
 
 
 class InvalidKeyError(PQCError):
-    """Raised when a cryptographic key fails format or length validation."""
+    """Se lanza cuando una clave criptográfica no cumple el formato o tamaño esperado."""
 
 
 class InvalidCiphertextError(PQCError):
-    """Raised when a KEM ciphertext fails length or structural validation."""
+    """Se lanza cuando un ciphertext KEM falla la validación de longitud o estructura."""
 
 
 @dataclass(frozen=True, slots=True)
 class MLKEM768KeyPair:
-    """An ML-KEM-768 keypair bound to a specific backend and secret key representation."""
+    """Par de claves ML-KEM-768 asociado a un backend y formato de clave privada."""
 
     public_key: bytes
     secret_key: bytes
@@ -69,17 +69,18 @@ class MLKEM768KeyPair:
         )
         if len(self.secret_key) != expected_sk_len:
             raise InvalidKeyError(
-                f"Invalid ML-KEM-768 secret key length for format {self.secret_key_format!r}: "
-                f"expected {expected_sk_len} bytes, got {len(self.secret_key)}."
+                f"Longitud inválida para clave privada ML-KEM-768 en formato "
+                f"{self.secret_key_format!r}: se esperaban {expected_sk_len} bytes, "
+                f"se recibieron {len(self.secret_key)}."
             )
 
 
 @dataclass(frozen=True, slots=True)
 class EncapsulationResult:
-    """Output of ML-KEM-768 encapsulation.
+    """Resultado de la encapsulación ML-KEM-768.
 
-    Using a typed dataclass prevents accidental swapping of ``ciphertext`` and
-    ``shared_secret`` across cryptographic libraries with differing tuple orders.
+    Usar una dataclass inmutable evita intercambiar por accidente ``ciphertext`` y
+    ``shared_secret`` entre librerías que devuelven tuplas en distinto orden.
     """
 
     ciphertext: bytes
@@ -89,35 +90,36 @@ class EncapsulationResult:
         validate_mlkem768_ciphertext(self.ciphertext)
         if len(self.shared_secret) != MLKEM768_SHARED_SECRET_BYTES:
             raise PQCError(
-                f"Unexpected ML-KEM-768 shared secret length: "
-                f"expected {MLKEM768_SHARED_SECRET_BYTES} bytes, got {len(self.shared_secret)}."
+                f"Longitud inesperada del secreto compartido ML-KEM-768: "
+                f"se esperaban {MLKEM768_SHARED_SECRET_BYTES} bytes, "
+                f"se recibieron {len(self.shared_secret)}."
             )
 
 
 def validate_mlkem768_public_key(public_key: bytes) -> None:
-    """Validate that ``public_key`` matches the FIPS 203 ML-KEM-768 encapsulation key size."""
+    """Valida que ``public_key`` tenga exactamente el tamaño oficial FIPS 203 (1,184 B)."""
     if not isinstance(public_key, bytes):
-        raise InvalidKeyError("ML-KEM-768 public key must be bytes.")
+        raise InvalidKeyError("La clave pública ML-KEM-768 debe ser de tipo bytes.")
     if len(public_key) != MLKEM768_PUBLIC_KEY_BYTES:
         raise InvalidKeyError(
-            f"Invalid ML-KEM-768 public key length: "
-            f"expected {MLKEM768_PUBLIC_KEY_BYTES} bytes, got {len(public_key)}."
+            f"Longitud inválida de clave pública ML-KEM-768: "
+            f"se esperaban {MLKEM768_PUBLIC_KEY_BYTES} bytes, se recibieron {len(public_key)}."
         )
 
 
 def validate_mlkem768_ciphertext(ciphertext: bytes) -> None:
-    """Validate that ``ciphertext`` matches the FIPS 203 ML-KEM-768 ciphertext size."""
+    """Valida que ``ciphertext`` tenga exactamente el tamaño oficial FIPS 203 (1,088 B)."""
     if not isinstance(ciphertext, bytes):
-        raise InvalidCiphertextError("ML-KEM-768 ciphertext must be bytes.")
+        raise InvalidCiphertextError("El ciphertext ML-KEM-768 debe ser de tipo bytes.")
     if len(ciphertext) != MLKEM768_CIPHERTEXT_BYTES:
         raise InvalidCiphertextError(
-            f"Invalid ML-KEM-768 ciphertext length: "
-            f"expected {MLKEM768_CIPHERTEXT_BYTES} bytes, got {len(ciphertext)}."
+            f"Longitud inválida de ciphertext ML-KEM-768: "
+            f"se esperaban {MLKEM768_CIPHERTEXT_BYTES} bytes, se recibieron {len(ciphertext)}."
         )
 
 
 class MLKEM768Backend(ABC):
-    """Abstract base interface for ML-KEM-768 (FIPS 203) providers."""
+    """Interfaz base abstracta para proveedores de ML-KEM-768 (FIPS 203)."""
 
     name: BackendName
     secret_key_format: SecretKeyFormat
@@ -126,42 +128,42 @@ class MLKEM768Backend(ABC):
 
     @property
     def description(self) -> str:
-        """Human-readable description of the active backend."""
-        return f"{self.name} (secret_key_format={self.secret_key_format})"
+        """Descripción legible del backend activo."""
+        return f"{self.name} (formato_clave_privada={self.secret_key_format})"
 
     @abstractmethod
     def keygen(self) -> MLKEM768KeyPair:
-        """Generate a fresh ML-KEM-768 keypair."""
+        """Genera un nuevo par de claves ML-KEM-768."""
 
     @abstractmethod
     def encapsulate(self, public_key: bytes) -> EncapsulationResult:
-        """Encapsulate a 32-byte shared secret to ``public_key``."""
+        """Encapsula un secreto compartido de 32 bytes usando ``public_key``."""
 
     @abstractmethod
     def decapsulate(self, secret_key: bytes, ciphertext: bytes) -> bytes:
-        """Decapsulate ``ciphertext`` with ``secret_key``.
+        """Desencapsula ``ciphertext`` con ``secret_key``.
 
-        Per NIST FIPS 203 Section 7.3, valid-length corrupted ciphertexts MUST
-        trigger deterministic implicit rejection rather than raising an error.
+        Según NIST FIPS 203 Sección 7.3, un ciphertext de longitud válida pero
+        alterado DEBE disparar rechazo implícito determinista en lugar de lanzar error.
         """
 
     def validate_secret_key(self, secret_key: bytes) -> None:
-        """Validate ``secret_key`` length against this backend's key representation."""
+        """Valida la longitud de ``secret_key`` según el formato del backend."""
         if not isinstance(secret_key, bytes):
-            raise InvalidKeyError("ML-KEM-768 secret key must be bytes.")
+            raise InvalidKeyError("La clave privada ML-KEM-768 debe ser de tipo bytes.")
         if len(secret_key) != self.secret_key_bytes:
             raise InvalidKeyError(
-                f"Invalid ML-KEM-768 secret key length for backend {self.name!r} "
-                f"({self.secret_key_format}): expected {self.secret_key_bytes} bytes, "
-                f"got {len(secret_key)}."
+                f"Longitud inválida de clave privada ML-KEM-768 para el backend {self.name!r} "
+                f"({self.secret_key_format}): se esperaban {self.secret_key_bytes} bytes, "
+                f"se recibieron {len(secret_key)}."
             )
 
 
 class CryptographyMLKEM768Backend(MLKEM768Backend):
-    """Priority 1 backend using ``cryptography`` native OpenSSL ML-KEM-768 support.
+    """Backend Prioridad 1 usando soporte nativo ML-KEM-768 de ``cryptography`` (OpenSSL).
 
-    Uses the compact 64-byte FIPS 203 seed representation ``(d || z)`` via
-    ``MLKEM768PrivateKey.private_bytes_raw()`` and ``from_seed_bytes()``.
+    Utiliza la semilla compacta FIPS 203 de 64 bytes ``(d || z)`` mediante
+    ``MLKEM768PrivateKey.private_bytes_raw()`` y ``from_seed_bytes()``.
     """
 
     name: BackendName = "cryptography"
@@ -174,15 +176,15 @@ class CryptographyMLKEM768Backend(MLKEM768Backend):
             mlkem_mod = importlib.import_module("cryptography.hazmat.primitives.asymmetric.mlkem")
             openssl_mod = importlib.import_module("cryptography.hazmat.backends.openssl.backend")
             cryptography_mod = importlib.import_module("cryptography")
-        except Exception as exc:  # pragma: no cover - environment dependent
+        except Exception as exc:  # pragma: no cover - depende del entorno
             raise BackendUnavailableError(
-                "Installed 'cryptography' package does not include ML-KEM-768 support."
+                "La versión instalada de 'cryptography' no incluye soporte para ML-KEM-768."
             ) from exc
 
         backend = openssl_mod.backend
         if not hasattr(backend, "mlkem_supported") or not backend.mlkem_supported():
             raise BackendUnavailableError(
-                "Installed OpenSSL backend inside 'cryptography' does not support ML-KEM-768."
+                "El backend OpenSSL dentro de 'cryptography' no soporta ML-KEM-768."
             )
 
         self._priv_cls: Any = mlkem_mod.MLKEM768PrivateKey
@@ -193,7 +195,8 @@ class CryptographyMLKEM768Backend(MLKEM768Backend):
     @property
     def description(self) -> str:
         return (
-            f"cryptography {self._crypto_version} ({self._openssl_version}, FIPS 203 64-byte seed)"
+            f"cryptography {self._crypto_version} ({self._openssl_version}, "
+            "semilla FIPS 203 de 64 bytes)"
         )
 
     def keygen(self) -> MLKEM768KeyPair:
@@ -208,7 +211,7 @@ class CryptographyMLKEM768Backend(MLKEM768Backend):
         )
 
     def public_key_from_seed(self, seed: bytes) -> bytes:
-        """Deterministically expand a 64-byte FIPS 203 seed into its 1,184-byte public key."""
+        """Expande de forma determinista una semilla FIPS 203 de 64 B a su ek de 1,184 B."""
         self.validate_secret_key(seed)
         private_key = self._priv_cls.from_seed_bytes(seed)
         public_bytes: bytes = private_key.public_key().public_bytes_raw()
@@ -219,8 +222,8 @@ class CryptographyMLKEM768Backend(MLKEM768Backend):
         try:
             pub_obj = self._pub_cls.from_public_bytes(public_key)
         except ValueError as exc:
-            raise InvalidKeyError(f"Malformed ML-KEM-768 public key: {exc}") from exc
-        # Note: cryptography returns (shared_secret, ciphertext).
+            raise InvalidKeyError(f"Clave pública ML-KEM-768 mal formada: {exc}") from exc
+        # Nota: cryptography devuelve (shared_secret, ciphertext).
         shared_secret, ciphertext = pub_obj.encapsulate()
         return EncapsulationResult(ciphertext=bytes(ciphertext), shared_secret=bytes(shared_secret))
 
@@ -230,15 +233,15 @@ class CryptographyMLKEM768Backend(MLKEM768Backend):
         try:
             priv_obj = self._priv_cls.from_seed_bytes(secret_key)
         except ValueError as exc:
-            raise InvalidKeyError(f"Malformed ML-KEM-768 seed key: {exc}") from exc
+            raise InvalidKeyError(f"Semilla privada ML-KEM-768 mal formada: {exc}") from exc
         shared_secret: bytes = bytes(priv_obj.decapsulate(ciphertext))
         if len(shared_secret) != MLKEM768_SHARED_SECRET_BYTES:
-            raise PQCError("Unexpected decapsulated shared secret length.")
+            raise PQCError("Longitud inesperada del secreto compartido desencapsulado.")
         return shared_secret
 
 
 class LibOQSMLKEM768Backend(MLKEM768Backend):
-    """Priority 2 backend using ``liboqs-python`` (Open Quantum Safe C library)."""
+    """Backend Prioridad 2 usando ``liboqs-python`` (librería C de Open Quantum Safe)."""
 
     name: BackendName = "liboqs"
     secret_key_format: SecretKeyFormat = SecretKeyFormat.EXPANDED
@@ -248,18 +251,20 @@ class LibOQSMLKEM768Backend(MLKEM768Backend):
     def __init__(self) -> None:
         try:
             oqs_mod = importlib.import_module("oqs")
-        except Exception as exc:  # pragma: no cover - optional backend
-            raise BackendUnavailableError("liboqs-python ('oqs') is not installed.") from exc
+        except Exception as exc:  # pragma: no cover - backend opcional
+            raise BackendUnavailableError("liboqs-python ('oqs') no está instalado.") from exc
 
         enabled = oqs_mod.get_enabled_kem_mechanisms()
         if MLKEM768_ALGORITHM not in enabled:
-            raise BackendUnavailableError("liboqs is installed but ML-KEM-768 is not enabled.")
+            raise BackendUnavailableError(
+                "liboqs está instalado pero ML-KEM-768 no está habilitado."
+            )
         self._oqs: Any = oqs_mod
 
     @property
     def description(self) -> str:
-        version = getattr(self._oqs, "oqs_version", lambda: "unknown")()
-        return f"liboqs-python (liboqs {version}, expanded 2400-byte dk)"
+        version = getattr(self._oqs, "oqs_version", lambda: "desconocida")()
+        return f"liboqs-python (liboqs {version}, dk expandida de 2,400 bytes)"
 
     def keygen(self) -> MLKEM768KeyPair:
         with self._oqs.KeyEncapsulation(MLKEM768_ALGORITHM) as kem:
@@ -275,7 +280,7 @@ class LibOQSMLKEM768Backend(MLKEM768Backend):
     def encapsulate(self, public_key: bytes) -> EncapsulationResult:
         validate_mlkem768_public_key(public_key)
         with self._oqs.KeyEncapsulation(MLKEM768_ALGORITHM) as kem:
-            # liboqs returns (ciphertext, shared_secret).
+            # liboqs devuelve (ciphertext, shared_secret).
             ciphertext, shared_secret = kem.encap_secret(public_key)
         return EncapsulationResult(ciphertext=bytes(ciphertext), shared_secret=bytes(shared_secret))
 
@@ -288,11 +293,11 @@ class LibOQSMLKEM768Backend(MLKEM768Backend):
 
 
 class KyberPyMLKEM768Backend(MLKEM768Backend):
-    """Priority 3 reference/educational fallback using pure-Python ``kyber-py``.
+    """Backend Prioridad 3 de referencia/educativo en Python puro usando ``kyber-py``.
 
-    WARNING: Pure-Python implementations are not hardened against timing side-channels
-    and are intended strictly for testing/education when compiled C/Rust backends are
-    unavailable.
+    ADVERTENCIA: Las implementaciones en Python puro no están protegidas contra
+    ataques de canal lateral por tiempo (timing) y se recomiendan únicamente para
+    pruebas o aprendizaje cuando no hay librerías C/Rust disponibles.
     """
 
     name: BackendName = "kyber-py"
@@ -304,12 +309,12 @@ class KyberPyMLKEM768Backend(MLKEM768Backend):
         try:
             mod = importlib.import_module("kyber_py.ml_kem")
             self._kem: Any = mod.ML_KEM_768
-        except Exception as exc:  # pragma: no cover - optional backend
-            raise BackendUnavailableError("kyber-py is not installed.") from exc
+        except Exception as exc:  # pragma: no cover - backend opcional
+            raise BackendUnavailableError("kyber-py no está instalado.") from exc
 
     @property
     def description(self) -> str:
-        return "kyber-py (pure-Python reference/educational fallback, expanded 2400-byte dk)"
+        return "kyber-py (referencia/educativo en Python puro, dk expandida de 2,400 bytes)"
 
     def keygen(self) -> MLKEM768KeyPair:
         public_key, secret_key = self._kem.keygen()
@@ -322,7 +327,7 @@ class KyberPyMLKEM768Backend(MLKEM768Backend):
 
     def encapsulate(self, public_key: bytes) -> EncapsulationResult:
         validate_mlkem768_public_key(public_key)
-        # kyber-py returns (shared_secret, ciphertext).
+        # kyber-py devuelve (shared_secret, ciphertext).
         shared_secret, ciphertext = self._kem.encaps(public_key)
         return EncapsulationResult(ciphertext=bytes(ciphertext), shared_secret=bytes(shared_secret))
 
@@ -344,20 +349,20 @@ _CACHED_DEFAULT_BACKEND: MLKEM768Backend | None = None
 
 
 def select_backend(preferred: BackendName | None = None) -> MLKEM768Backend:
-    """Resolve and instantiate an ML-KEM-768 backend.
+    """Resuelve e instancia un backend ML-KEM-768.
 
     Args:
-        preferred: Optional explicit backend name (``"cryptography"``, ``"liboqs"``,
-            or ``"kyber-py"``). When ``None``, probes backends in priority order.
+        preferred: Nombre explícito opcional (``"cryptography"``, ``"liboqs"`` o
+            ``"kyber-py"``). Si es ``None``, prueba los backends por prioridad.
 
     Raises:
-        BackendUnavailableError: If the requested backend (or all backends) are unavailable.
+        BackendUnavailableError: Si el backend solicitado (o todos) no están disponibles.
     """
     if preferred is not None:
         if preferred not in _BACKEND_REGISTRY:
             raise BackendUnavailableError(
-                f"Unknown ML-KEM-768 backend {preferred!r}. "
-                f"Valid choices: {', '.join(_PRIORITY_ORDER)}."
+                f"Backend ML-KEM-768 desconocido: {preferred!r}. "
+                f"Opciones válidas: {', '.join(_PRIORITY_ORDER)}."
             )
         return _BACKEND_REGISTRY[preferred]()
 
@@ -369,12 +374,12 @@ def select_backend(preferred: BackendName | None = None) -> MLKEM768Backend:
             errors.append(f"{name}: {exc}")
 
     raise BackendUnavailableError(
-        "No ML-KEM-768 backend available. Attempted in priority order: " + "; ".join(errors)
+        "No hay ningún backend ML-KEM-768 disponible. Se intentaron en orden: " + "; ".join(errors)
     )
 
 
 def get_default_backend() -> MLKEM768Backend:
-    """Return the cached highest-priority ML-KEM-768 backend available on this system."""
+    """Devuelve (en caché) el backend ML-KEM-768 de mayor prioridad disponible."""
     global _CACHED_DEFAULT_BACKEND
     if _CACHED_DEFAULT_BACKEND is None:
         _CACHED_DEFAULT_BACKEND = select_backend()
@@ -382,7 +387,7 @@ def get_default_backend() -> MLKEM768Backend:
 
 
 def keygen(backend: MLKEM768Backend | None = None) -> MLKEM768KeyPair:
-    """Generate an ML-KEM-768 keypair using the specified or default backend."""
+    """Genera un par de claves ML-KEM-768 usando el backend indicado o el predeterminado."""
     active = backend or get_default_backend()
     return active.keygen()
 
@@ -391,7 +396,7 @@ def encapsulate(
     public_key: bytes,
     backend: MLKEM768Backend | None = None,
 ) -> EncapsulationResult:
-    """Encapsulate a 32-byte shared secret under an ML-KEM-768 public key."""
+    """Encapsula un secreto compartido de 32 bytes bajo una clave pública ML-KEM-768."""
     active = backend or get_default_backend()
     return active.encapsulate(public_key)
 
@@ -401,6 +406,6 @@ def decapsulate(
     ciphertext: bytes,
     backend: MLKEM768Backend | None = None,
 ) -> bytes:
-    """Decapsulate an ML-KEM-768 ciphertext using ``secret_key``."""
+    """Desencapsula un ciphertext ML-KEM-768 utilizando ``secret_key``."""
     active = backend or get_default_backend()
     return active.decapsulate(secret_key, ciphertext)

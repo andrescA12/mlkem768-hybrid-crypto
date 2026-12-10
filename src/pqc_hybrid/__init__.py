@@ -1,7 +1,7 @@
-"""mlkem768-hybrid-crypto: Post-quantum hybrid envelope encryption toolkit.
+"""mlkem768-hybrid-crypto: toolkit de cifrado híbrido postcuántico en Python.
 
-Combines NIST FIPS 203 ML-KEM-768 with classical X25519 ECDH, transcript-bound
-HKDF-SHA256 key derivation, and AES-256-GCM authenticated envelope encryption.
+Combina ML-KEM-768 (NIST FIPS 203) con X25519 clásico (ECDH), derivación de claves
+HKDF-SHA256 vinculada a la transcripción y cifrado autenticado AES-256-GCM.
 """
 
 from pqc_hybrid.envelope import (

@@ -1,11 +1,10 @@
-"""Tests verifying NIST FIPS 203 implicit rejection behavior end-to-end.
+"""Pruebas que verifican el rechazo implícito de NIST FIPS 203 de extremo a extremo.
 
-Per NIST FIPS 203 Section 7.3 (ML-KEM.Decaps), when a valid-length (1,088-byte)
-ciphertext fails Fujisaki-Okamoto re-encryption verification, decapsulation MUST:
-1. NOT raise a decryption/padding exception (prevents chosen-ciphertext oracles).
-2. Return a 32-byte pseudorandom key derived deterministically via ``J(z || c)``.
-3. Produce an unrelated key that causes downstream AEAD (AES-256-GCM) authentication
-   to fail cleanly when used inside hybrid envelope encryption.
+Según NIST FIPS 203 Sección 7.3 (ML-KEM.Decaps), cuando un ciphertext de longitud
+válida (1,088 bytes) falla la re-encriptación de Fujisaki-Okamoto, ``decapsulate`` DEBE:
+1. NO lanzar excepción (evita oráculos de texto cifrado elegido / IND-CCA2).
+2. Devolver una clave pseudoaleatoria de 32 bytes determinista ``J(z || c)``.
+3. Provocar que la verificación AEAD (AES-256-GCM) falle limpiamente dentro del sobre híbrido.
 """
 
 from __future__ import annotations
@@ -34,24 +33,24 @@ def _flip_bit(data: bytes, byte_index: int, bit_mask: int = 0x01) -> bytes:
 
 @pytest.mark.parametrize("flip_index", [0, 1, 543, 1087])
 def test_mlkem768_implicit_rejection_on_corrupted_ciphertext(flip_index: int) -> None:
-    """Flipping any bit in ML-KEM-768 ciphertext triggers deterministic implicit rejection."""
+    """Invertir cualquier bit en el ciphertext ML-KEM-768 dispara rechazo implícito determinista."""
     kp = keygen()
     encap = encapsulate(kp.public_key)
 
     tampered_ct = _flip_bit(encap.ciphertext, flip_index)
 
-    # Must NOT raise; must return a 32-byte pseudorandom shared secret != original
+    # NO debe lanzar error; devuelve un secreto pseudoaleatorio de 32 B distinto al original
     rejected_ss_1 = decapsulate(kp.secret_key, tampered_ct)
     rejected_ss_2 = decapsulate(kp.secret_key, tampered_ct)
 
     assert len(rejected_ss_1) == MLKEM768_SHARED_SECRET_BYTES == 32
     assert rejected_ss_1 != encap.shared_secret
-    # FIPS 203 requires deterministic J(z || c) for the same (sk, c)
+    # FIPS 203 exige determinismo J(z || c) para el mismo par (sk, c)
     assert rejected_ss_1 == rejected_ss_2
 
 
 def test_mlkem768_implicit_rejection_distinct_for_distinct_corruptions() -> None:
-    """Different corrupted ciphertexts must yield distinct implicit-rejection keys."""
+    """Alteraciones distintas deben producir claves de rechazo implícito distintas."""
     kp = keygen()
     encap = encapsulate(kp.public_key)
 
@@ -67,7 +66,7 @@ def test_mlkem768_implicit_rejection_distinct_for_distinct_corruptions() -> None
 
 
 def test_mlkem768_implicit_rejection_with_wrong_secret_key() -> None:
-    """Decapsulating a valid ciphertext under an unrelated key yields a different 32 B secret."""
+    """Desencapsular con otra clave privada devuelve un secreto distinto de 32 B sin fallar."""
     alice = keygen()
     bob = keygen()
     encap = encapsulate(alice.public_key)
@@ -78,7 +77,7 @@ def test_mlkem768_implicit_rejection_with_wrong_secret_key() -> None:
 
 
 def test_hybrid_kem_preserves_implicit_rejection_without_oracle() -> None:
-    """Tampering with ML-KEM-768 ciphertext inside hybrid KEM silently derives a wrong key."""
+    """Alterar el ciphertext ML-KEM-768 en el KEM híbrido deriva silenciosamente otra clave."""
     kp = generate_hybrid_keypair()
     encap = hybrid_encapsulate(kp.public_key)
 
@@ -101,13 +100,13 @@ def test_hybrid_kem_preserves_implicit_rejection_without_oracle() -> None:
 
 
 def test_envelope_aead_rejects_after_mlkem_implicit_rejection() -> None:
-    """A 1-bit flip in the envelope's ML-KEM-768 ciphertext must fail AES-256-GCM verification."""
+    """Invertir 1 bit en el ciphertext ML-KEM-768 del sobre debe fallar la verificación GCM."""
     kp = generate_hybrid_keypair()
-    plaintext = b"Sensitive financial settlement payload"
+    plaintext = b"Liquidacion financiera confidencial"
     envelope = encrypt_bytes(plaintext, kp.public_key, aad=b"tx=9981")
 
     header = inspect_envelope(envelope)
-    # Locate the embedded ML-KEM-768 ciphertext inside the raw envelope and flip 1 bit
+    # Ubica el ciphertext ML-KEM-768 dentro del sobre binario e invierte 1 bit
     mlkem_offset = envelope.index(header.mlkem768_ciphertext)
     tampered_envelope = _flip_bit(envelope, mlkem_offset + 100)
 

@@ -1,6 +1,6 @@
-"""End-to-end tests for hybrid KEM, versioned PQCH envelope encryption, tamper resistance, and CLI.
+"""Pruebas extremo a extremo del KEM híbrido, sobre PQCH v1, detección de manipulación y CLI.
 
-All tests execute real cryptography (X25519 + ML-KEM-768 + HKDF-SHA256 + AES-256-GCM).
+Todas las pruebas ejecutan criptografía real (X25519 + ML-KEM-768 + HKDF-SHA256 + AES-256-GCM).
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def _flip_byte(data: bytes, index: int) -> bytes:
 
 def test_hybrid_kem_roundtrip_and_context_binding() -> None:
     kp = generate_hybrid_keypair()
-    ctx = b"session-context-2026"
+    ctx = b"contexto-sesion-2026"
 
     encap = hybrid_encapsulate(kp.public_key, context=ctx)
     recovered = hybrid_decapsulate(
@@ -50,12 +50,12 @@ def test_hybrid_kem_roundtrip_and_context_binding() -> None:
     )
     assert recovered == encap.shared_secret
 
-    # Different context must bind to a completely different derived key
+    # Un contexto distinto debe derivar una clave completamente diferente
     wrong_ctx_ss = hybrid_decapsulate(
         kp.private_key,
         x25519_ephemeral_public_key=encap.x25519_ephemeral_public_key,
         mlkem768_ciphertext=encap.mlkem768_ciphertext,
-        context=b"different-context",
+        context=b"otro-contexto",
     )
     assert wrong_ctx_ss != encap.shared_secret
 
@@ -75,8 +75,8 @@ def test_key_serialization_roundtrip(tmp_path: Path) -> None:
     assert loaded_priv == kp.private_key
     assert loaded_pub.key_id_hex == loaded_priv.key_id_hex
 
-    # Encrypt with loaded public key, decrypt with loaded private key
-    msg = b"Serialized key roundtrip verification"
+    # Cifra con la clave pública cargada y descifra con la clave privada cargada
+    msg = b"Verificacion de ida y vuelta con claves serializadas"
     env = encrypt_bytes(msg, loaded_pub)
     assert decrypt_bytes(env, loaded_priv) == msg
 
@@ -93,10 +93,13 @@ def test_public_key_integrity_check_detects_key_id_mismatch() -> None:
     ("plaintext", "aad"),
     [
         (b"", b""),
-        (b"Hello Post-Quantum World!", b""),
-        (b"Confidential medical record \xc3\xb1 \xf0\x9f\x94\x90", b"record_id=88421;cls=PHI"),
-        (os.urandom(64 * 1024), b"binary-64k"),
-        (os.urandom(1024 * 1024), b"binary-1mb"),
+        (b"Hola mundo postcuantico!", b""),
+        (
+            b"Historia clinica confidencial \xc3\xb1 \xf0\x9f\x94\x90",
+            b"id_registro=88421;nivel=PHI",
+        ),
+        (os.urandom(64 * 1024), b"binario-64k"),
+        (os.urandom(1024 * 1024), b"binario-1mb"),
     ],
 )
 def test_envelope_roundtrip_various_payloads_and_aad(plaintext: bytes, aad: bytes) -> None:
@@ -114,9 +117,9 @@ def test_envelope_roundtrip_various_payloads_and_aad(plaintext: bytes, aad: byte
 
 
 def test_envelope_nondeterministic_ciphertexts() -> None:
-    """Encrypting the same plaintext twice produces unique ephemeral keys, nonces, and outputs."""
+    """Cifrar el mismo texto dos veces produce claves efímeras, nonces y sobres únicos."""
     kp = generate_hybrid_keypair()
-    pt = b"identical plaintext"
+    pt = b"texto plano identico"
     env1 = encrypt_bytes(pt, kp.public_key)
     env2 = encrypt_bytes(pt, kp.public_key)
 
@@ -129,10 +132,10 @@ def test_envelope_nondeterministic_ciphertexts() -> None:
 
 
 def test_envelope_tamper_detection_across_every_field() -> None:
-    """Tampering with ANY field in the binary envelope must be rejected."""
+    """Alterar CUALQUIER campo del sobre binario debe ser rechazado."""
     kp = generate_hybrid_keypair()
-    aad = b"env=prod;service=vault"
-    pt = b"Super secret payload bytes" * 4
+    aad = b"entorno=prod;servicio=boveda"
+    pt = b"Datos altamente confidenciales" * 4
     env = encrypt_bytes(pt, kp.public_key, aad=aad)
     header = inspect_envelope(env)
 
@@ -145,11 +148,11 @@ def test_envelope_tamper_detection_across_every_field() -> None:
     with pytest.raises(DecryptionError):
         decrypt_bytes(_flip_byte(env, 7), kp.private_key)
 
-    # 3. Ephemeral X25519 public key (15..46) -> DecryptionError
+    # 3. Clave pública efímera X25519 (15..46) -> DecryptionError
     with pytest.raises(DecryptionError):
         decrypt_bytes(_flip_byte(env, 20), kp.private_key)
 
-    # 4. ML-KEM-768 ciphertext (49..1136) -> DecryptionError
+    # 4. Ciphertext ML-KEM-768 (49..1136) -> DecryptionError
     with pytest.raises(DecryptionError):
         decrypt_bytes(_flip_byte(env, 49 + 250), kp.private_key)
 
@@ -157,16 +160,16 @@ def test_envelope_tamper_detection_across_every_field() -> None:
     with pytest.raises(DecryptionError):
         decrypt_bytes(_flip_byte(env, 1137), kp.private_key)
 
-    # 6. AAD byte -> DecryptionError
+    # 6. Byte en AAD -> DecryptionError
     aad_start = header.header_size - len(aad)
     with pytest.raises(DecryptionError):
         decrypt_bytes(_flip_byte(env, aad_start), kp.private_key)
 
-    # 7. Ciphertext body byte -> DecryptionError
+    # 7. Byte en el cuerpo cifrado -> DecryptionError
     with pytest.raises(DecryptionError):
         decrypt_bytes(_flip_byte(env, header.header_size + 5), kp.private_key)
 
-    # 8. GCM authentication tag (last 16 bytes) -> DecryptionError
+    # 8. Etiqueta de autenticación GCM (últimos 16 bytes) -> DecryptionError
     with pytest.raises(DecryptionError):
         decrypt_bytes(_flip_byte(env, len(env) - 1), kp.private_key)
 
@@ -174,45 +177,45 @@ def test_envelope_tamper_detection_across_every_field() -> None:
 def test_wrong_recipient_key_and_expected_aad_mismatch() -> None:
     alice = generate_hybrid_keypair()
     bob = generate_hybrid_keypair()
-    env = encrypt_bytes(b"For Alice only", alice.public_key, aad=b"scope=alice")
+    env = encrypt_bytes(b"Solo para Alice", alice.public_key, aad=b"alcance=alice")
 
     with pytest.raises(DecryptionError):
         decrypt_bytes(env, bob.private_key)
 
     with pytest.raises(DecryptionError):
-        decrypt_bytes(env, alice.private_key, expected_aad=b"scope=bob")
+        decrypt_bytes(env, alice.private_key, expected_aad=b"alcance=bob")
 
 
 def test_truncated_envelope_raises_format_error() -> None:
     with pytest.raises(EnvelopeFormatError):
-        inspect_envelope(b"PQCH\x01\x01\x00short")
+        inspect_envelope(b"PQCH\x01\x01\x00corto")
 
 
 def test_file_encrypt_decrypt_roundtrip(tmp_path: Path) -> None:
     kp = generate_hybrid_keypair()
-    src = tmp_path / "report.bin"
-    enc = tmp_path / "report.bin.pqch"
-    dec = tmp_path / "report.decrypted.bin"
+    src = tmp_path / "reporte.bin"
+    enc = tmp_path / "reporte.bin.pqch"
+    dec = tmp_path / "reporte.descifrado.bin"
 
     original = os.urandom(32_768)
     src.write_bytes(original)
 
-    header = encrypt_file(src, enc, kp.public_key, aad=b"file=report.bin")
+    header = encrypt_file(src, enc, kp.public_key, aad=b"archivo=reporte.bin")
     assert header.ciphertext_size == len(original)
 
-    written = decrypt_file(enc, dec, kp.private_key, expected_aad=b"file=report.bin")
+    written = decrypt_file(enc, dec, kp.private_key, expected_aad=b"archivo=reporte.bin")
     assert written == len(original)
     assert dec.read_bytes() == original
 
 
 def test_cli_end_to_end_workflow(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """Exercise all 5 CLI subcommands: keygen, encrypt, inspect, decrypt, benchmark."""
+    """Ejercita los 5 subcomandos de la CLI: keygen, encrypt, inspect, decrypt y benchmark."""
     keys_dir = tmp_path / "keys"
-    plaintext_file = tmp_path / "secret.txt"
-    envelope_file = tmp_path / "secret.txt.pqch"
-    recovered_file = tmp_path / "recovered.txt"
+    plaintext_file = tmp_path / "secreto.txt"
+    envelope_file = tmp_path / "secreto.txt.pqch"
+    recovered_file = tmp_path / "recuperado.txt"
 
-    plaintext_content = "Zero-trust PQC payload: ML-KEM-768 + X25519 + AES-256-GCM\n"
+    plaintext_content = "Carga util PQC Zero-Trust: ML-KEM-768 + X25519 + AES-256-GCM\n"
     plaintext_file.write_text(plaintext_content, encoding="utf-8")
 
     # 1. keygen
@@ -236,7 +239,7 @@ def test_cli_end_to_end_workflow(tmp_path: Path, capsys: pytest.CaptureFixture[s
             "--out",
             str(envelope_file),
             "--aad",
-            "classification=secret",
+            "clasificacion=secreto",
             "--json",
         ]
     )
@@ -251,7 +254,7 @@ def test_cli_end_to_end_workflow(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert inspect_out["magic"] == "PQCH"
     assert inspect_out["version"] == 1
     assert inspect_out["mlkem768_ciphertext_bytes"] == 1088
-    assert inspect_out["aad_utf8_preview"] == "classification=secret"
+    assert inspect_out["aad_utf8_preview"] == "clasificacion=secreto"
 
     # 4. decrypt
     rc = cli_main(
@@ -264,7 +267,7 @@ def test_cli_end_to_end_workflow(tmp_path: Path, capsys: pytest.CaptureFixture[s
             "--out",
             str(recovered_file),
             "--expected-aad",
-            "classification=secret",
+            "clasificacion=secreto",
             "--json",
         ]
     )
@@ -273,8 +276,8 @@ def test_cli_end_to_end_workflow(tmp_path: Path, capsys: pytest.CaptureFixture[s
     assert dec_out["verified"] is True
     assert recovered_file.read_text(encoding="utf-8") == plaintext_content
 
-    # 5. decrypt with tampered file fails cleanly with exit code 1
-    tampered = tmp_path / "tampered.pqch"
+    # 5. decrypt sobre archivo alterado debe fallar limpiamente con código 1
+    tampered = tmp_path / "alterado.pqch"
     raw = bytearray(envelope_file.read_bytes())
     raw[-1] ^= 0x01
     tampered.write_bytes(bytes(raw))
@@ -286,7 +289,7 @@ def test_cli_end_to_end_workflow(tmp_path: Path, capsys: pytest.CaptureFixture[s
             "--in",
             str(tampered),
             "--out",
-            str(tmp_path / "should_not_exist.txt"),
+            str(tmp_path / "no_debe_crearse.txt"),
         ]
     )
     assert rc == 1
