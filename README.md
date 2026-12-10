@@ -2,94 +2,94 @@
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![NIST FIPS 203](https://img.shields.io/badge/NIST-FIPS%20203%20(ML--KEM--768)-0A66C2.svg)](https://csrc.nist.gov/pubs/fips/203/final)
-[![Cipher Suite](https://img.shields.io/badge/suite-X25519%20%2B%20ML--KEM--768%20%2B%20AES--256--GCM-2ea44f.svg)](#cryptographic-architecture)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Suite Criptográfica](https://img.shields.io/badge/suite-X25519%20%2B%20ML--KEM--768%20%2B%20AES--256--GCM-2ea44f.svg)](#arquitectura-criptográfica)
+[![Licencia: MIT](https://img.shields.io/badge/Licencia-MIT-yellow.svg)](LICENSE)
 
-Production-grade Python toolkit and CLI (`pqc-hybrid`) for **post-quantum hybrid envelope encryption**, combining **ML-KEM-768 (NIST FIPS 203)** + **X25519 (RFC 7748)** + **transcript-bound HKDF-SHA256 (RFC 5869)** + **AES-256-GCM (NIST SP 800-38D)**.
+Toolkit y CLI (`pqc-hybrid`) en Python para **cifrado híbrido postcuántico (*envelope encryption*)**, combinando **ML-KEM-768 (NIST FIPS 203)** + **X25519 (RFC 7748)** + **HKDF-SHA256 (RFC 5869)** + **AES-256-GCM (NIST SP 800-38D)**.
 
-![ML-KEM-768 Hybrid Cryptography Overview](docs/assets/mlkem768-infografia.jpg)
-
----
-
-## Why Hybrid Post-Quantum Encryption?
-
-Classical public-key algorithms (RSA, ECDH/X25519) are vulnerable to Shor's algorithm on a cryptographically relevant quantum computer (CRQC). Adversaries already execute **Harvest Now, Decrypt Later (HNDL)** attacks—recording sensitive encrypted data today to decrypt it years from now.
-
-A **hybrid KEM** defends against both worlds simultaneously:
-- **Post-Quantum Assurance (ML-KEM-768, NIST FIPS 203, Category 3):** Protects confidentiality against quantum adversaries with lattice-based Module-LWE security (~192-bit classical / AES-192 equivalent).
-- **Classical Assurance (X25519, RFC 7748):** Preserves battle-tested 128-bit classical security even if a future cryptanalytic breakthrough weakens lattice assumptions.
-- **Defense-in-Depth:** Confidentiality holds as long as **at least one** of X25519 or ML-KEM-768 remains secure.
+![Infografía ML-KEM-768 Criptografía Postcuántica](docs/assets/mlkem768-infografia.jpg)
 
 ---
 
-## Cryptographic Architecture
+## ¿Por qué usar cifrado híbrido postcuántico hoy?
 
-### 1. Hybrid KEM Combiner (`src/pqc_hybrid/hybrid.py`)
+Los algoritmos clásicos de clave pública que protegen casi todo Internet hoy (RSA, ECDH/X25519) podrán romperse cuando exista un computador cuántico criptográficamente relevante mediante el algoritmo de Shor. El problema no es solo futuro: hoy ya ocurre el ataque **"Harvest Now, Decrypt Later" (captura hoy, descifra después)**, donde un atacante almacena datos cifrados sensibles hoy para descifrarlos en unos años.
 
-Aligned with IETF hybrid KEM combiner recommendations (`draft-irtf-cfrg-hybrid-kems` / X-Wing), both shared secrets are combined with **full transcript binding** (ciphertexts and recipient public keys bound into `HKDF-SHA256` `info`) to provide IND-CCA2 and key/ciphertext-binding security:
+La respuesta práctica de la industria es la **criptografía híbrida**:
+- **Protección postcuántica (ML-KEM-768, NIST FIPS 203, Nivel 3):** seguridad basada en retículos (*Module-LWE*, equivalente aproximado a AES-192) resistente a ataques cuánticos.
+- **Respaldo clásico probado (X25519, RFC 7748):** mantiene décadas de escrutinio y 128 bits de seguridad clásica por si surgiera algún avance criptoanalítico contra retículos.
+- **Defensa en profundidad:** tus datos siguen protegidos mientras **al menos uno** de los dos algoritmos (X25519 o ML-KEM-768) se mantenga seguro.
+
+---
+
+## Arquitectura criptográfica
+
+### 1. Combinador híbrido KEM (`src/pqc_hybrid/hybrid.py`)
+
+Siguiendo las recomendaciones del IETF (`draft-irtf-cfrg-hybrid-kems` / X-Wing), los dos secretos compartidos se combinan con **HKDF-SHA256** vinculando toda la transcripción (ciphertexts y claves públicas en el campo `info`) para garantizar seguridad IND-CCA2 y evitar ataques de sustitución de claves:
 
 ```mermaid
 flowchart LR
-    subgraph Recipient["Recipient Static Public Key (1,216 B raw)"]
+    subgraph Receptor["Clave Pública Híbrida del Receptor (1,216 B)"]
         PK_X["X25519 pk (32 B)"]
         PK_M["ML-KEM-768 ek (1,184 B)"]
     end
 
-    subgraph Sender["Hybrid Encapsulation"]
-        EPH["Ephemeral X25519 sk/pk (32 B)"] --> ECDH["X25519 ECDH -> ss_x25519 (32 B)"]
+    subgraph Emisor["Encapsulación Híbrida"]
+        EPH["X25519 efímera sk/pk (32 B)"] --> ECDH["X25519 ECDH -> ss_x25519 (32 B)"]
         PK_X --> ECDH
         PK_M --> MLKEM["ML-KEM-768.Encaps -> ct (1,088 B), ss_mlkem (32 B)"]
-        ECDH --> HKDF["HKDF-SHA256<br/>IKM: ss_mlkem || ss_x25519<br/>Info: label || ct || eph_pk || rcpt_pks || ctx"]
+        ECDH --> HKDF["HKDF-SHA256<br/>IKM: ss_mlkem || ss_x25519<br/>Info: etiqueta || ct || eph_pk || rcpt_pks || ctx"]
         MLKEM --> HKDF
     end
 
-    subgraph Envelope["PQCH v1 Envelope (AES-256-GCM)"]
-        HKDF --> DEK["HKDF-SHA256 (salt=96-bit nonce)<br/>-> 256-bit DEK"]
-        DEK --> GCM["AES-256-GCM<br/>AAD = Full Binary Header + User AAD"]
-        GCM --> OUT["PQCH v1 Binary Envelope<br/>(Fixed Overhead: 1,169 B)"]
+    subgraph Sobre["Sobre Binario PQCH v1 (AES-256-GCM)"]
+        HKDF --> DEK["HKDF-SHA256 (salt=nonce de 96 bits)<br/>-> DEK de 256 bits"]
+        DEK --> GCM["AES-256-GCM<br/>AAD = Encabezado completo + AAD del usuario"]
+        GCM --> OUT["Sobre PQCH v1<br/>(Overhead fijo: 1,169 B)"]
     end
 ```
 
-### 2. Versioned Binary Wire Format (`PQCH` v1 — `src/pqc_hybrid/envelope.py`)
+### 2. Formato binario versionado (`PQCH` v1 — `src/pqc_hybrid/envelope.py`)
 
-Every encrypted artifact is a self-describing, inspectable binary envelope (big-endian):
+Cada archivo cifrado se guarda en un sobre binario autodescriptivo que puedes inspeccionar sin tener la clave privada:
 
-| Offset | Field | Size (Bytes) | Description |
+| Offset | Campo | Tamaño (bytes) | Descripción |
 | ---: | :--- | ---: | :--- |
-| `0` | `magic` | 4 | ASCII `PQCH` |
-| `4` | `version` | 1 | Format version (`0x01`) |
+| `0` | `magic` | 4 | Firma ASCII `PQCH` |
+| `4` | `version` | 1 | Versión del formato (`0x01`) |
 | `5` | `suite_id` | 1 | `0x01` = `X25519+ML-KEM-768+HKDF-SHA256+AES-256-GCM` |
-| `6` | `flags` | 1 | Reserved (`0x00`; unknown non-zero flags rejected) |
-| `7` | `key_id` | 8 | First 8 bytes of `SHA-256(domain || x25519_pk || mlkem_pk)` |
-| `15` | `x25519_ephemeral_pk` | 32 | Sender ephemeral X25519 public key |
-| `47` | `mlkem_ct_len` | 2 | `uint16` (`1088`) |
-| `49` | `mlkem_ciphertext` | 1,088 | FIPS 203 ML-KEM-768 ciphertext |
-| `1137` | `nonce` | 12 | Fresh 96-bit CSPRNG nonce (`os.urandom(12)`) |
-| `1149` | `aad_len` | 4 | `uint32` length of optional caller AAD (max 64 KiB) |
-| `1153` | `aad` | `N` | Optional authenticated metadata |
-| `1153+N` | `ciphertext + tag` | `|P| + 16` | AES-256-GCM ciphertext + 128-bit authentication tag |
+| `6` | `flags` | 1 | Reservado (`0x00`; cualquier valor desconocido se rechaza) |
+| `7` | `key_id` | 8 | Primeros 8 bytes de `SHA-256(dominio || x25519_pk || mlkem_pk)` |
+| `15` | `x25519_ephemeral_pk` | 32 | Clave pública efímera X25519 del emisor |
+| `47` | `mlkem_ct_len` | 2 | Entero `uint16` (`1088`) |
+| `49` | `mlkem_ciphertext` | 1,088 | Texto cifrado ML-KEM-768 (FIPS 203) |
+| `1137` | `nonce` | 12 | Nonce aleatorio de 96 bits (`os.urandom(12)`) por cada sobre |
+| `1149` | `aad_len` | 4 | Longitud `uint32` de los metadatos autenticados opcionales (máx. 64 KiB) |
+| `1153` | `aad` | `N` | Metadatos opcionales autenticados (AAD) |
+| `1153+N` | `ciphertext + tag` | `|P| + 16` | Datos cifrados con AES-256-GCM + etiqueta de autenticación de 128 bits |
 
-- **Fixed Envelope Overhead (AAD = 0):** **1,169 bytes** (1,153-byte header + 16-byte GCM tag).
-- **Full Header Authentication:** The entire serialized header (`magic` through `aad`) is passed as AES-256-GCM `associated_data`. Flipping any single bit anywhere in the header, ML-KEM ciphertext, ephemeral key, nonce, AAD, payload, or GCM tag causes authentication to fail.
-- **FIPS 203 Implicit Rejection Preserved:** A corrupted 1,088-byte ML-KEM-768 ciphertext does **not** raise an oracle exception during KEM decapsulation; instead it deterministically yields `J(z || c)`, which derives a mismatched DEK and fails cleanly at AES-256-GCM tag verification (`DecryptionError`).
+- **Overhead fijo (sin AAD):** **1,169 bytes** (1,153 B de encabezado + 16 B de tag GCM).
+- **Encabezado 100% autenticado:** todo el encabezado binario (`magic` hasta `aad`) entra como `associated_data` en AES-256-GCM. Si alguien altera un solo bit en cualquier campo del sobre, el descifrado falla inmediatamente.
+- **Rechazo implícito FIPS 203 intacto:** si alguien modifica el ciphertext de ML-KEM-768 (manteniendo 1,088 bytes), `Decaps` **no lanza un error ni filtra información**; devuelve una clave pseudoaleatoria determinista `J(z || c)`, que luego hace fallar limpiamente la verificación del tag AES-256-GCM (`DecryptionError`).
 
 ---
 
-## ML-KEM-768 Backend Resolution
+## Selección automática del backend ML-KEM-768
 
-`src/pqc_hybrid/kem.py` provides a strict, backend-agnostic abstraction with automatic priority resolution (zero mocks—real cryptography only):
+El módulo `src/pqc_hybrid/kem.py` detecta automáticamente el mejor backend real disponible en tu sistema (cero *mocks*, todo corre criptografía real):
 
-| Priority | Backend | Secret Key Format | Status | Notes |
+| Prioridad | Backend | Formato clave privada | Nivel | Notas |
 | :---: | :--- | :--- | :---: | :--- |
-| **1 (Active)** | `cryptography` (OpenSSL 3.5+/4.x native) | 64-byte FIPS 203 seed `(d \|\| z)` | **Production-grade** | Constant-time native implementation via Rust/OpenSSL bindings (verified with `cryptography 51.0.1` + `OpenSSL 4.1.1`). |
-| **2** | `liboqs-python` (`oqs`) | 2,400-byte expanded `dk` | **Production / C** | Optional extra (`pip install -e ".[liboqs]"`). |
-| **3** | `kyber-py` (`ML_KEM_768`) | 2,400-byte expanded `dk` | **Reference / Educational** | Pure-Python fallback (`pip install -e ".[reference]"`). **Not** hardened against timing side-channels; intended only for environments without compiled C/Rust crypto libraries. |
+| **1 (Activo)** | `cryptography` (OpenSSL 3.5+/4.x nativo) | Semilla FIPS 203 de 64 bytes `(d \|\| z)` | **Producción** | Implementación nativa en tiempo constante vía Rust/OpenSSL (verificado con `cryptography 51.0.1` + `OpenSSL 4.1.1`). |
+| **2** | `liboqs-python` (`oqs`) | Clave expandida `dk` de 2,400 bytes | **Producción / C** | Extra opcional (`pip install -e ".[liboqs]"`). |
+| **3** | `kyber-py` (`ML_KEM_768`) | Clave expandida `dk` de 2,400 bytes | **Referencia / Educativo** | Alternativa en Python puro (`pip install -e ".[reference]"`). **No** protege contra ataques de canal lateral (*timing*); úsalo solo si no tienes librerías C/Rust compiladas. |
 
 ---
 
-## Installation
+## Instalación rápida
 
-Requires **Python 3.11+**.
+Requiere **Python 3.11+**.
 
 ```bash
 git clone https://github.com/andrescA12/mlkem768-hybrid-crypto.git
@@ -104,7 +104,7 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-Verify installation and active cryptographic backend:
+Verifica que todo funcione y revisa qué backend detectó tu máquina:
 
 ```bash
 pqc-hybrid --version
@@ -113,47 +113,47 @@ pqc-hybrid benchmark --iterations 50
 
 ---
 
-## CLI Usage (`pqc-hybrid`)
+## Uso desde la terminal (`pqc-hybrid`)
 
-All commands support `--json` for structured machine-readable output in CI/CD pipelines.
+Todos los comandos aceptan `--json` si quieres integrarlos en scripts o pipelines de CI/CD.
 
-### 1. Generate a Hybrid Keypair
+### 1. Generar un par de claves híbridas
 
 ```bash
 pqc-hybrid keygen --out-dir ./keys --name alice
 ```
 
-Creates:
-- `keys/alice.pub.json` — Shareable hybrid public key (X25519 + ML-KEM-768 + SHA-256 fingerprint)
-- `keys/alice.key.json` — Sensitive private key (written with `0600` permissions on POSIX; never commit to Git)
+Esto crea:
+- `keys/alice.pub.json` — Clave pública híbrida (puedes compartirla sin riesgo).
+- `keys/alice.key.json` — Clave privada (permisos `0600` en Linux/macOS; **nunca la subas a Git**).
 
-### 2. Encrypt a File
+### 2. Cifrar un archivo
 
 ```bash
 pqc-hybrid encrypt \
   --pub ./keys/alice.pub.json \
-  --in ./secret.pdf \
-  --out ./secret.pdf.pqch \
-  --aad "doc=secret.pdf;classification=confidential"
+  --in ./documento.pdf \
+  --out ./documento.pdf.pqch \
+  --aad "archivo=documento.pdf;nivel=confidencial"
 ```
 
-### 3. Inspect Envelope Metadata (No Private Key Needed)
+### 3. Inspeccionar un sobre cifrado (sin clave privada)
 
 ```bash
-pqc-hybrid inspect --in ./secret.pdf.pqch
+pqc-hybrid inspect --in ./documento.pdf.pqch
 ```
 
-### 4. Authenticate & Decrypt
+### 4. Verificar y descifrar
 
 ```bash
 pqc-hybrid decrypt \
   --key ./keys/alice.key.json \
-  --in ./secret.pdf.pqch \
-  --out ./secret.recovered.pdf \
-  --expected-aad "doc=secret.pdf;classification=confidential"
+  --in ./documento.pdf.pqch \
+  --out ./documento.recuperado.pdf \
+  --expected-aad "archivo=documento.pdf;nivel=confidencial"
 ```
 
-### 5. Run Built-in Micro-Benchmarks
+### 5. Correr benchmarks reales en tu equipo
 
 ```bash
 pqc-hybrid benchmark --iterations 200 --payload-bytes 4096
@@ -161,7 +161,7 @@ pqc-hybrid benchmark --iterations 200 --payload-bytes 4096
 
 ---
 
-## Python API Usage
+## Uso como librería en Python
 
 ```python
 from pqc_hybrid import (
@@ -171,136 +171,136 @@ from pqc_hybrid import (
     inspect_envelope,
 )
 
-# 1. Recipient generates a hybrid X25519 + ML-KEM-768 keypair
+# 1. El receptor genera su par de claves híbridas (X25519 + ML-KEM-768)
 keypair = generate_hybrid_keypair()
 
-# 2. Sender encrypts plaintext with optional authenticated metadata (AAD)
-envelope = encrypt_bytes(
-    b"Post-quantum protected payload",
+# 2. El emisor cifra los datos con metadatos autenticados opcionales (AAD)
+sobre = encrypt_bytes(
+    b"Mensaje confidencial listo para la era postcuantica",
     keypair.public_key,
-    aad=b"tenant=finops;env=prod",
+    aad=b"area=finanzas;entorno=produccion",
 )
 
-# 3. Any service can inspect version/suite/key_id without holding the private key
-header = inspect_envelope(envelope)
+# 3. Cualquier servicio puede revisar metadatos del sobre sin la clave privada
+header = inspect_envelope(sobre)
 print(header.suite_name, header.key_id_hex, header.overhead_bytes)
 
-# 4. Recipient verifies header/AAD/tag and decrypts
-plaintext = decrypt_bytes(
-    envelope,
+# 4. El receptor verifica integridad/autenticidad y descifra
+mensaje = decrypt_bytes(
+    sobre,
     keypair.private_key,
-    expected_aad=b"tenant=finops;env=prod",
+    expected_aad=b"area=finanzas;entorno=produccion",
 )
-assert plaintext == b"Post-quantum protected payload"
+assert mensaje == b"Mensaje confidencial listo para la era postcuantica"
 ```
 
 ---
 
-## Real Cryptographic Benchmarks
+## Benchmarks reales
 
-Measured via `python benchmarks/compare_kem.py --iterations 300 --rsa-iterations 30` using real cryptography (zero mocks).
+Resultados medidos ejecutando `python benchmarks/compare_kem.py --iterations 300 --rsa-iterations 30` con criptografía real (sin mocks).
 
-**Environment:** Python `3.12.14` | `cryptography 51.0.1` (`OpenSSL 4.1.1`, native FIPS 203 ML-KEM-768 with 64-byte seed)
+**Entorno:** Python `3.12.14` | `cryptography 51.0.1` (`OpenSSL 4.1.1`, ML-KEM-768 nativo FIPS 203)
 
-### Latency & Throughput
+### Latencia y rendimiento
 
-| Scheme | Operation | Iterations | Mean (ms) | Median (ms) | P95 (ms) | Throughput (ops/s) |
+| Esquema | Operación | Iteraciones | Media (ms) | Mediana (ms) | P95 (ms) | Operaciones/seg |
 | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
 | X25519 | KeyGen | 300 | 0.0335 | 0.0334 | 0.0341 | 29,842.4 |
-| X25519 | Encaps (Ephemeral+ECDH) | 300 | 0.0638 | 0.0633 | 0.0664 | 15,671.8 |
+| X25519 | Encaps (Efímera + ECDH) | 300 | 0.0638 | 0.0633 | 0.0664 | 15,671.8 |
 | X25519 | Decaps (ECDH) | 300 | 0.0302 | 0.0298 | 0.0328 | 33,081.9 |
 | RSA-3072 (OAEP) | KeyGen | 10 | 144.3839 | 146.6281 | 258.0504 | 6.9 |
-| RSA-3072 (OAEP) | Encaps (Encrypt 32 B) | 30 | 0.0404 | 0.0401 | 0.0415 | 24,770.9 |
-| RSA-3072 (OAEP) | Decaps (Decrypt 32 B) | 30 | 0.9379 | 0.9226 | 1.2247 | 1,066.2 |
+| RSA-3072 (OAEP) | Encaps (Cifrar 32 B) | 30 | 0.0404 | 0.0401 | 0.0415 | 24,770.9 |
+| RSA-3072 (OAEP) | Decaps (Descifrar 32 B) | 30 | 0.9379 | 0.9226 | 1.2247 | 1,066.2 |
 | **ML-KEM-768 (FIPS 203)** | **KeyGen** | 300 | **0.1971** | **0.1787** | **0.2832** | **5,072.9** |
 | **ML-KEM-768 (FIPS 203)** | **Encaps** | 300 | **0.0613** | **0.0588** | **0.0783** | **16,301.7** |
 | **ML-KEM-768 (FIPS 203)** | **Decaps** | 300 | **0.2222** | **0.2092** | **0.2844** | **4,499.7** |
-| **Hybrid (X25519+ML-KEM-768)** | **KeyGen** | 300 | **0.2501** | **0.2500** | **0.2656** | **3,998.4** |
-| **Hybrid (X25519+ML-KEM-768)** | **Encaps** | 300 | **0.1430** | **0.1383** | **0.1996** | **6,992.9** |
-| **Hybrid (X25519+ML-KEM-768)** | **Decaps** | 300 | **0.2847** | **0.2826** | **0.2970** | **3,512.6** |
-| Hybrid Envelope (1 KiB) | Encrypt | 300 | 0.2078 | 0.1686 | 0.3558 | 4,811.3 |
-| Hybrid Envelope (1 KiB) | Decrypt | 300 | 0.3777 | 0.3266 | 0.5687 | 2,647.7 |
-| Hybrid Envelope (1 MiB) | Encrypt | 30 | 1.0894 | 1.0471 | 1.4656 | 918.0 |
-| Hybrid Envelope (1 MiB) | Decrypt | 30 | 1.0545 | 1.0187 | 1.3196 | 948.3 |
+| **Híbrido (X25519+ML-KEM-768)** | **KeyGen** | 300 | **0.2501** | **0.2500** | **0.2656** | **3,998.4** |
+| **Híbrido (X25519+ML-KEM-768)** | **Encaps** | 300 | **0.1430** | **0.1383** | **0.1996** | **6,992.9** |
+| **Híbrido (X25519+ML-KEM-768)** | **Decaps** | 300 | **0.2847** | **0.2826** | **0.2970** | **3,512.6** |
+| Sobre Híbrido (1 KiB) | Encrypt | 300 | 0.2078 | 0.1686 | 0.3558 | 4,811.3 |
+| Sobre Híbrido (1 KiB) | Decrypt | 300 | 0.3777 | 0.3266 | 0.5687 | 2,647.7 |
+| Sobre Híbrido (1 MiB) | Encrypt | 30 | 1.0894 | 1.0471 | 1.4656 | 918.0 |
+| Sobre Híbrido (1 MiB) | Decrypt | 30 | 1.0545 | 1.0187 | 1.3196 | 948.3 |
 
-### Wire Size Comparison
+### Comparación de tamaños
 
-| Scheme | Public Key (B) | Ciphertext / Overhead (B) | Shared Secret (B) | Quantum-Resistant |
+| Esquema | Clave Pública (B) | Ciphertext / Overhead (B) | Secreto Compartido (B) | Resistente a Cuántica |
 | :--- | ---: | ---: | ---: | :---: |
 | X25519 | 32 | 32 | 32 | No |
 | RSA-3072 (SPKI/OAEP) | 422 | 384 | 32 | No |
-| ML-KEM-768 (FIPS 203) | 1,184 | 1,088 | 32 | Yes |
-| Hybrid KEM (X25519+ML-KEM-768) | 1,216 | 1,120 | 32 | Yes |
-| **Hybrid Envelope (`PQCH` v1, AAD=0)** | **1,216** | **1,169** | **32** | **Yes** |
+| ML-KEM-768 (FIPS 203) | 1,184 | 1,088 | 32 | Sí |
+| Híbrido KEM (X25519+ML-KEM-768) | 1,216 | 1,120 | 32 | Sí |
+| **Sobre Híbrido (`PQCH` v1, AAD=0)** | **1,216** | **1,169** | **32** | **Sí** |
 
-**Key takeaway:** Hybrid X25519 + ML-KEM-768 encapsulation runs in **~0.14 ms** (~7,000 ops/sec)—over **700× faster keygen** and **3.3× faster decapsulation** than RSA-3072—for just **1,169 bytes** of fixed envelope overhead.
+**Lo más interesante:** encapsular en modo híbrido (`X25519 + ML-KEM-768`) toma apenas **~0.14 ms** (~7,000 ops/seg), genera llaves **>700 veces más rápido que RSA-3072** y desencapsula **3.3 veces más rápido**, agregando solo **1,169 bytes** fijos al archivo.
 
 ---
 
-## Docker Usage
+## Uso con Docker
 
-Build and run the hardened multi-stage non-root container:
+Imagen multi-etapa liviana con usuario sin privilegios (`pqcuser`):
 
 ```bash
 docker build -t mlkem768-hybrid-crypto .
 docker run --rm mlkem768-hybrid-crypto benchmark --iterations 50
 ```
 
-Encrypt/decrypt files mounted from a local directory:
+Para generar claves o cifrar archivos montando una carpeta local:
 
 ```bash
 docker run --rm -v "$(pwd)/work:/work" mlkem768-hybrid-crypto \
-  keygen --out-dir /work/keys --name service
+  keygen --out-dir /work/keys --name servicio
 ```
 
 ---
 
-## Testing & Quality Gates
+## Pruebas y control de calidad
 
-All 41 tests execute **100% real cryptographic operations**:
+Las **41 pruebas** corren operaciones criptográficas 100% reales:
 
 ```bash
-pytest -v                        # FIPS 203 sizes, implicit rejection, tamper tests, CLI E2E
-ruff check src tests benchmarks  # Linting + Bandit security rules (S)
+pytest -v                               # Tamaños FIPS 203, rechazo implícito, manipulación y CLI E2E
+ruff check src tests benchmarks         # Linting + reglas de seguridad (Bandit)
 ruff format --check src tests benchmarks
-mypy src tests benchmarks        # Strict static type checking
+mypy src tests benchmarks               # Tipado estático en modo estricto
 ```
 
 ---
 
-## Threat Model & Non-Goals
+## Modelo de amenazas y alcance
 
-- **In Scope:** Confidentiality and integrity of data at rest / in transit against classical and quantum (HNDL) eavesdroppers, active ciphertext/header tampering, key-substitution, and chosen-ciphertext (IND-CCA2) decapsulation oracle attacks.
-- **Out of Scope (Non-Goals):**
-  - *Sender authentication / non-repudiation:* Envelope encryption is anonymous-sender (anyone with the recipient's public key can encrypt). Pair with hybrid digital signatures (e.g., **ML-DSA-65 + Ed25519**) when sender authenticity is required.
-  - *Chunked streaming for multi-GB files:* `encrypt_bytes` / `encrypt_file` operates in memory using a single AES-256-GCM AEAD call (optimal for payloads up to tens of MiB). Multi-GB streaming requires chunked AEAD framing (e.g., `STREAM` construction with per-chunk nonces and final-block flags).
-  - *Private key encryption at rest (HSM/KMS):* `.key.json` files store raw key material with `0600` permissions; production deployments should wrap private keys using a KMS/HSM or passphrase-based KDF (Argon2id).
+- **Qué protege:** confidencialidad e integridad frente a atacantes clásicos y cuánticos (*Harvest Now, Decrypt Later*), alteración de encabezados o ciphertexts, sustitución de claves y ataques de oráculo de desencapsulación (IND-CCA2).
+- **Qué queda fuera de alcance (no es el objetivo de este toolkit):**
+  - *Autenticación del emisor (firmas digitales):* el cifrado por sobre es de emisor anónimo (cualquiera con la clave pública puede cifrar). Si necesitas probar quién envió el archivo, combínalo con firmas híbridas (por ejemplo, **ML-DSA-65 + Ed25519**).
+  - *Streaming para archivos de varios GB:* el cifrado ocurre en memoria en una sola llamada AES-256-GCM (ideal hasta decenas de MiB). Para archivos gigantes conviene usar cifrado por bloques (*chunked AEAD* / `STREAM`).
+  - *Protección de claves privadas en reposo:* los archivos `.key.json` guardan la clave con permisos `0600`; en entornos productivos reales conviene envolverlas con un KMS/HSM o derivación con contraseña (Argon2id).
 
 ---
 
-## Project Structure
+## Estructura del proyecto
 
 ```text
 mlkem768-hybrid-crypto/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                  # Matrix CI: ruff, mypy (strict), pytest, CLI smoke test
+│       └── ci.yml                   # Pipeline CI: ruff, mypy (strict), pytest y CLI
 ├── benchmarks/
-│   └── compare_kem.py              # X25519 vs RSA-3072 vs ML-KEM-768 vs Hybrid benchmarks
+│   └── compare_kem.py               # Comparativa X25519 vs RSA-3072 vs ML-KEM-768 vs Híbrido
 ├── docs/
 │   └── assets/
-│       └── mlkem768-infografia.jpg # Architecture infographic asset path
+│       └── mlkem768-infografia.jpg  # Infografía técnica de ML-KEM-768
 ├── src/
 │   └── pqc_hybrid/
-│       ├── __init__.py             # Public SDK exports
-│       ├── kem.py                  # ML-KEM-768 backend abstraction (cryptography / liboqs / kyber-py)
-│       ├── hybrid.py               # X25519 + ML-KEM-768 + transcript-bound HKDF-SHA256
-│       ├── envelope.py             # Versioned PQCH v1 wire format + AES-256-GCM
-│       └── cli.py                  # `pqc-hybrid` CLI (keygen, encrypt, decrypt, inspect, benchmark)
+│       ├── __init__.py              # Exportaciones públicas del SDK
+│       ├── kem.py                   # Abstracción ML-KEM-768 (cryptography / liboqs / kyber-py)
+│       ├── hybrid.py                # Combinador X25519 + ML-KEM-768 + HKDF-SHA256
+│       ├── envelope.py              # Sobre binario PQCH v1 + AES-256-GCM
+│       └── cli.py                   # CLI `pqc-hybrid` (keygen, encrypt, decrypt, inspect, benchmark)
 ├── tests/
-│   ├── test_fips203_sizes.py       # Exact NIST FIPS 203 parameter sizes & boundary checks
-│   ├── test_implicit_rejection.py  # Deterministic J(z || c) implicit rejection & AEAD failure
-│   └── test_hybrid_roundtrip.py    # Roundtrip, full-field tamper resistance & CLI E2E tests
+│   ├── test_fips203_sizes.py        # Tamaños oficiales NIST FIPS 203 y validaciones de borde
+│   ├── test_implicit_rejection.py   # Rechazo implícito determinista J(z || c) + fallo AEAD
+│   └── test_hybrid_roundtrip.py     # Roundtrip, pruebas de manipulación por campo y CLI E2E
 ├── .gitignore
 ├── Dockerfile
 ├── LICENSE
@@ -310,14 +310,14 @@ mlkem768-hybrid-crypto/
 
 ---
 
-## Standards & References
+## Estándares y referencias
 
-- **NIST FIPS 203** — *Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM)* (August 2024).
+- **NIST FIPS 203** — *Module-Lattice-Based Key-Encapsulation Mechanism Standard (ML-KEM)* (agosto de 2024).
 - **RFC 7748** — *Elliptic Curves for Security (X25519)*.
 - **RFC 5869** — *HMAC-based Extract-and-Expand Key Derivation Function (HKDF)*.
 - **NIST SP 800-38D** — *Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM)*.
 - **IETF `draft-irtf-cfrg-hybrid-kems` / X-Wing** — *Hybrid Key Encapsulation Mechanisms with Transcript Binding*.
 
-## License
+## Licencia
 
-Released under the [MIT License](LICENSE).
+Distribuido bajo la [Licencia MIT](LICENSE).
