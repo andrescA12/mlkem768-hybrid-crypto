@@ -1,0 +1,110 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mlkem768-hybrid-crypto"
+version = "0.1.0"
+description = "Production-grade post-quantum hybrid envelope encryption toolkit and CLI (ML-KEM-768 FIPS 203 + X25519 + HKDF-SHA256 + AES-256-GCM)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [
+    { name = "Andres Camilo Rojas Pinto" },
+]
+keywords = [
+    "post-quantum",
+    "pqc",
+    "ml-kem",
+    "ml-kem-768",
+    "fips-203",
+    "x25519",
+    "hybrid-encryption",
+    "envelope-encryption",
+    "aes-gcm",
+    "hkdf",
+    "cryptography",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security :: Cryptography",
+    "Typing :: Typed",
+]
+dependencies = [
+    "cryptography>=46.0.0",
+]
+
+[project.optional-dependencies]
+liboqs = [
+    "liboqs-python>=0.12.0",
+]
+reference = [
+    "kyber-py>=1.0.1",
+]
+dev = [
+    "mypy>=1.11.0",
+    "pytest>=8.3.0",
+    "ruff>=0.6.0",
+]
+
+[project.scripts]
+pqc-hybrid = "pqc_hybrid.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/andrescA12/mlkem768-hybrid-crypto"
+Repository = "https://github.com/andrescA12/mlkem768-hybrid-crypto"
+Issues = "https://github.com/andrescA12/mlkem768-hybrid-crypto/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pqc_hybrid"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests", "benchmarks"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "UP",   # pyupgrade
+    "SIM",  # flake8-simplify
+    "S",    # flake8-bandit (security checks)
+    "N",    # pep8-naming
+    "RUF",  # ruff-specific rules
+]
+ignore = [
+    "S101",  # allow assert in tests (handled per-file below too)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "S603"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+show_error_codes = true
+mypy_path = "src"
